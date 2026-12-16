@@ -90,7 +90,13 @@ from caspv_sdeleni.db import (
     update_job,
 )
 from caspv_sdeleni.doctor import run_doctor
-from caspv_sdeleni.harvester import extract_zip_to_podklady, harvest_local_podklady, harvest_web_sources, validate_safe_http_url
+from caspv_sdeleni.harvester import (
+    cleanup_expired_podklady,
+    extract_zip_to_podklady,
+    harvest_local_podklady,
+    harvest_web_sources,
+    validate_safe_http_url,
+)
 from caspv_sdeleni.llm import LLM_PROVIDER_CATALOG, LLMClient, build_word_diff_html, fetch_live_provider_models
 from caspv_sdeleni.mail import MAIL_PROVIDER_PRESETS, OutboundEmail, build_mail_adapter
 from caspv_sdeleni.paths import ensure_runtime_dirs, get_paths
@@ -184,7 +190,12 @@ def _sample_markdown() -> str:
 
 
 def _scheduler_tick() -> None:
-    cfg = load_config()
+    p = get_paths()
+    try:
+        cleanup_expired_podklady(p)
+    except Exception:
+        logger.exception("Automatický úklid starých podkladů selhal")
+    cfg = load_config(p)
     if not cfg.schedule.enabled:
         return
     now = datetime.now(get_prague_tz(cfg.schedule.timezone))
@@ -206,6 +217,10 @@ async def lifespan(_: FastAPI):
     seed_config_if_empty(p)
     with db_session(p.db_path):
         pass
+    try:
+        cleanup_expired_podklady(p)
+    except Exception:
+        logger.exception("Úklid podkladů při startu selhal")
     setup_url = get_setup_url(p)
     if setup_url:
         logger.warning("=== PRVNÍ SPUŠTĚNÍ: Otevřete průvodce nastavením: %s ===", setup_url)
@@ -733,6 +748,8 @@ def podklady_page(request: Request):
     if isinstance(auth_res, RedirectResponse):
         return auth_res
     p = ensure_runtime_dirs(get_paths())
+    cleanup_expired_podklady(p)
+    cfg = load_config(p)
     files = []
     for f in sorted(p.podklady_dir.iterdir()):
         if f.is_file() and not f.name.startswith("."):
@@ -744,7 +761,16 @@ def podklady_page(request: Request):
                     "mtime": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M"),
                 }
             )
-    return _render(request, "podklady.html", {"user": auth_res, "active_nav": "podklady", "files": files})
+    return _render(
+        request,
+        "podklady.html",
+        {
+            "user": auth_res,
+            "active_nav": "podklady",
+            "files": files,
+            "retention_days": cfg.workflow.podklady_retention_days,
+        },
+    )
 
 
 @app.post("/podklady/upload")
@@ -1281,6 +1307,16 @@ def settings_page(request: Request):
     cfg = load_config(p)
     src_cfg = load_web_sources(p)
     src_yaml = (p.config_dir / "zdroje_webu.yaml").read_text(encoding="utf-8") if (p.config_dir / "zdroje_webu.yaml").exists() else ""
+    try:
+        secs = load_secrets(p)
+    except Exception:
+        secs = {}
+    llm_key_val = (secs.get("llm_api_key") or "").strip()
+    llm_key_hint = (
+        f"{llm_key_val[:4]}… ({len(llm_key_val)} znaků)"
+        if len(llm_key_val) >= 8
+        else (f"({len(llm_key_val)} znaků)" if llm_key_val else "")
+    )
     users_list: list[dict[str, Any]] = []
     if auth_res.get("role") == "admin":
         with db_session(p.db_path) as conn:
@@ -1295,6 +1331,10 @@ def settings_page(request: Request):
             "sources_yaml": src_yaml,
             "sources_count": len(src_cfg.sources),
             "users_list": users_list,
+            "llm_key_configured": bool(llm_key_val),
+            "llm_key_hint": llm_key_hint,
+            "smtp_password_configured": bool((secs.get("smtp_password") or "").strip()),
+            "imap_password_configured": bool((secs.get("imap_password") or "").strip()),
             "llm_catalog_json": json.dumps(LLM_PROVIDER_CATALOG, ensure_ascii=False),
             "mail_presets_json": json.dumps(MAIL_PROVIDER_PRESETS, ensure_ascii=False),
         },
@@ -1519,13 +1559,18 @@ def doctor_page(request: Request):
 
 
 @app.post("/doctor/test-llm")
-def doctor_test_llm(request: Request, csrf_token: str = Form(...)):
+def doctor_test_llm(
+    request: Request,
+    csrf_token: str = Form(...),
+    next_url: str = Form("/doctor"),
+):
     user = require_user(request)
     verify_csrf(request, user, csrf_token)
+    target = next_url if next_url in ("/doctor", "/nastaveni") else "/doctor"
     res = LLMClient(paths=get_paths()).test_connection()
     if res.get("ok"):
-        return _redirect("/doctor", ok=f"LLM spojení OK ({res.get('provider')} / {res.get('model')}).")
-    return _redirect("/doctor", err=f"LLM test selhal: {res.get('error')}")
+        return _redirect(target, ok=f"LLM spojení OK ({res.get('provider')} / {res.get('model')}).")
+    return _redirect(target, err=f"LLM test selhal: {res.get('error')}")
 
 
 @app.post("/doctor/test-mail")

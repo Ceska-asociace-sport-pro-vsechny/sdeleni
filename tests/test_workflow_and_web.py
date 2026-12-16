@@ -88,7 +88,7 @@ def test_web_studio_end_to_end(isolated_env):
     tok = get_or_create_setup_token(p)
     assert tok
 
-    assert __version__ == "2.6"
+    assert __version__ == "2.7"
 
     with TestClient(app) as client:
         # 1. Unauthenticated /healthz
@@ -651,3 +651,108 @@ def test_editor_inline_ai_chat_tab_redirects_back_to_editor(isolated_env, monkey
         )
         assert evil_r.status_code == 303
         assert evil_r.headers["location"].startswith("/asistent?mode=editor&issue=2027_08")
+
+
+def test_settings_shows_saved_llm_key_badge_and_gemini_thought_parts(isolated_env, monkeypatch):
+    import httpx
+    from caspv_sdeleni.llm import LLMClient
+
+    p = get_paths()
+    secret_key = "AQ.TESTSECRET1234567890"
+
+    with TestClient(app) as client:
+        client.post(
+            "/setup",
+            data={
+                "display_name": "Správce",
+                "admin_email": "spravce@example.org",
+                "password": "sokol-beh-hora-louka-42",
+                "mail_backend": "local_only",
+                "greeting": "Pohyb je život!",
+                "signature_name": "Václav Šercl",
+                "signature_role": "předseda ČASPV",
+            },
+            follow_redirects=False,
+        )
+        nast0 = client.get("/nastaveni")
+        assert "Zatím není nastaven" in nast0.text
+        csrf = _extract_csrf(nast0.text)
+
+        client.post(
+            "/nastaveni",
+            data={
+                "csrf_token": csrf,
+                "greeting": "Pohyb je život!",
+                "signature_name": "Václav Šercl",
+                "signature_role": "předseda ČASPV",
+                "chairman_email": "spravce@example.org",
+                "from_address": "sdeleni@example.caspv.cz",
+                "llm_provider": "gemini",
+                "llm_model": "gemini-4-hydrogen",
+                "monthly_budget_usd": "15",
+                "llm_api_key": secret_key,
+                "mail_backend": "local_only",
+            },
+            follow_redirects=False,
+        )
+        nast1 = client.get("/nastaveni")
+        assert "Uložen a zašifrován" in nast1.text
+        assert "AQ.T…" in nast1.text
+        # Surový klíč se nikdy nesmí vypsat zpět do HTML
+        assert secret_key not in nast1.text
+
+    class FakeResp:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {"thought": True, "text": "Interní úvaha modelu..."},
+                                {"text": '{"ok": true}'},
+                            ]
+                        }
+                    }
+                ],
+                "usageMetadata": {"promptTokenCount": 5, "candidatesTokenCount": 3},
+            }
+
+    class FakeHttpxClient:
+        def __init__(self, *a, **kw):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def post(self, *a, **kw):
+            return FakeResp()
+
+    monkeypatch.setattr(httpx, "Client", FakeHttpxClient)
+    tc = LLMClient(paths=p).test_connection()
+    assert tc["ok"] is True
+
+
+def test_podklady_retention_deletes_after_366_days(isolated_env):
+    import os
+    import time
+    from caspv_sdeleni.harvester import cleanup_expired_podklady
+
+    p = get_paths()
+    old_file = p.podklady_dir / "stary_podklad.txt"
+    new_file = p.podklady_dir / "novy_podklad.txt"
+    old_file.write_text("starý", encoding="utf-8")
+    new_file.write_text("nový", encoding="utf-8")
+
+    old_ts = time.time() - (370 * 86400)
+    os.utime(old_file, (old_ts, old_ts))
+
+    deleted = cleanup_expired_podklady(p, retention_days=366)
+    assert deleted == ["stary_podklad.txt"]
+    assert not old_file.exists()
+    assert new_file.exists()

@@ -66,6 +66,7 @@ class WorkflowConfig(BaseModel):
     allow_timeout_fallback: bool = True
     pacing_delay_sec: float = 1.5
     require_test_send_before_broadcast: bool = True
+    podklady_retention_days: int = 366
 
 
 class ScheduleConfig(BaseModel):

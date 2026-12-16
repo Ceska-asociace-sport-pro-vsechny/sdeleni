@@ -34,9 +34,17 @@
         <div class="form-row"><label>Měsíční limit (USD)</label><input type="number" name="monthly_budget_usd" class="form-control" value="{{ cfg.llm.monthly_budget_usd }}" /></div>
       </div>
       <div class="form-row">
-        <label for="llm_api_key">Nový LLM API klíč (nechte prázdné pro zachování stávajícího)</label>
+        <label for="llm_api_key">
+          LLM API klíč
+          {% if llm_key_configured %}
+            <span class="badge badge-ok" style="margin-left:6px;">Uložen a zašifrován ({{ llm_key_hint }})</span>
+          {% else %}
+            <span class="badge badge-warn" style="margin-left:6px;">Zatím není nastaven</span>
+          {% endif %}
+        </label>
         <div style="display:flex;gap:8px;align-items:center;">
-          <input id="llm_api_key" type="password" name="llm_api_key" class="form-control" style="flex:1;" />
+          <input id="llm_api_key" type="password" name="llm_api_key" class="form-control" style="flex:1;"
+            placeholder="{{ 'Klíč je bezpečně uložen – vyplňte jen pokud jej chcete změnit' if llm_key_configured else 'Vložte API klíč poskytovatele' }}" />
           <button type="button" class="btn btn-sm" onclick="refreshLiveLlmModels(this)">Načíst živé modely z API</button>
         </div>
       </div>
@@ -56,7 +64,13 @@
 
       <div class="grid-2">
         <div class="form-row"><label>E-mail / uživatel schránky (SMTP)</label><input name="smtp_user" class="form-control" value="{{ cfg.mail.smtp_user }}" /></div>
-        <div class="form-row"><label id="mail_password_label">Heslo ke schránce (prázdné = beze změny)</label><input type="password" name="smtp_password" class="form-control" /></div>
+        <div class="form-row">
+          <label id="mail_password_label">
+            Heslo ke schránce (prázdné = beze změny)
+            {% if smtp_password_configured %}<span class="badge badge-ok" style="margin-left:6px;">Uloženo</span>{% endif %}
+          </label>
+          <input type="password" name="smtp_password" class="form-control" placeholder="{{ 'Heslo je uloženo – nechte prázdné' if smtp_password_configured else '' }}" />
+        </div>
       </div>
       <div id="mail-custom-servers">
         <div class="grid-2">
@@ -70,6 +84,12 @@
         </div>
       </div>
       <button type="submit" class="btn btn-primary">Uložit nastavení</button>
+    </form>
+    <form method="post" action="/doctor/test-llm" style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+      <input type="hidden" name="next_url" value="/nastaveni" />
+      <button type="submit" class="btn btn-sm" {% if not llm_key_configured %}disabled{% endif %}>Otestovat uložený AI klíč</button>
+      <span style="font-size:0.84rem;color:var(--muted);">Z bezpečnostních důvodů se uložený klíč zpět do prohlížeče nikdy nevypisuje.</span>
     </form>
   </div>
 

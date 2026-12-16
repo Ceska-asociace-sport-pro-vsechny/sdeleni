@@ -1,4 +1,4 @@
-# Sdělení ČASPV 2.6 (Redakční studio)
+# Sdělení ČASPV 2.7 (Redakční studio)
 
 > Přenositelná jedno-kontejnerová webová aplikace pro přípravu, AI ověření, sazbu (PDF/UA, DOCX, Web HTML5, responsivní HTML e-mail) a 3-fázové rozesílání měsíčního spolkového zpravodaje.
 

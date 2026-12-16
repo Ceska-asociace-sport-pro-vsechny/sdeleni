@@ -1,4 +1,4 @@
-# Příručka redaktora – Sdělení ČASPV 2.6
+# Příručka redaktora – Sdělení ČASPV 2.7
 
 Vítejte v webovém **Redakčním studiu Sdělení ČASPV**. Vše ovládáte jednoduše v internetovém prohlížeči bez znalosti programování nebo příkazové řádky.
 
@@ -13,7 +13,7 @@ Vítejte v webovém **Redakčním studiu Sdělení ČASPV**. Vše ovládáte jed
 
 ## 2. Jak vložit podklady pro nové číslo
 1. V horním menu klikněte na **Podklady**.
-2. Přetáhněte soubory od oddílů a komisí myší do rámečku (podporovány jsou Word `.docx`, `.pdf`, Excel `.xlsx`/`.xls`, prezentace `.pptx`, uložené e-maily `.msg`/`.eml`, `.txt` i hromadné balíky `.zip`, které se samy bezpečně rozbalí).
+2. Přetáhněte soubory od oddílů a komisí myší do rámečku (podporovány jsou Word `.docx`, `.pdf`, Excel `.xlsx`/`.xls`, prezentace `.pptx`, uložené e-maily `.msg`/`.eml`, `.txt` i hromadné balíky `.zip`, které se samy bezpečně rozbalí). Podklady se automaticky mažou po **366 dnech** (vydaná čísla v archivu zůstávají zachována).
 3. Na stránce **Přehled** klikněte na **„Posbírat zdroje a vygenerovat návrh (AI)“**. Průběh uvidíte živě na ukazateli.
 
 ## 2B. Sledované zdroje (`/zdroje`)

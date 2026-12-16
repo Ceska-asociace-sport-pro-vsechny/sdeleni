@@ -86,10 +86,32 @@ def fetch_live_provider_models(provider: str, api_key: str = "") -> dict[str, An
                         continue
                     mid = str(item.get("name") or "").removeprefix("models/")
                     low = mid.lower()
-                    if any(x in low for x in ("embedding", "imagen", "veo", "tts", "audio", "robotics", "aqa")):
+                    if any(
+                        x in low
+                        for x in (
+                            "embedding",
+                            "imagen",
+                            "veo",
+                            "tts",
+                            "audio",
+                            "robotics",
+                            "aqa",
+                            "lyria",
+                            "nano-banana",
+                            "image",
+                            "transcribe",
+                            "computer-use",
+                            "omni",
+                            "gemma",
+                            "deep-research",
+                            "antigravity",
+                        )
+                    ):
                         continue
                     dname = str(item.get("displayName") or mid)
                     models.append({"id": mid, "label": known_labels.get(mid, f"{dname} ({mid})")})
+                cat_order = {m["id"]: idx for idx, m in enumerate(fallback)}
+                models.sort(key=lambda m: (0, cat_order[m["id"]]) if m["id"] in cat_order else (1, m["id"]))
             elif prov == "openai":
                 r = client.get("https://api.openai.com/v1/models", headers={"Authorization": f"Bearer {key}"})
                 r.raise_for_status()
@@ -224,8 +246,8 @@ class LLMClient:
             return {"ok": False, "error": "Chybí LLM API klíč."}
         try:
             text, usage = self._call_raw(
-                system_prefix="Odpověz jedním slovem JSON.",
-                user_content='Vrať JSON {"ok": true}.',
+                system_prefix="Vrať výhradně platný JSON objekt bez komentářů.",
+                user_content='Vrať přesně JSON objekt {"ok": true}.',
                 json_mode=True,
             )
             data = _extract_json(text)
@@ -250,7 +272,13 @@ class LLMClient:
                 resp = client.post(url, json=payload, headers={"x-goog-api-key": self.api_key})
                 resp.raise_for_status()
                 body = resp.json()
-                txt = body["candidates"][0]["content"]["parts"][0]["text"]
+                parts = body["candidates"][0]["content"].get("parts") or []
+                text_parts = [
+                    str(pt.get("text") or "")
+                    for pt in parts
+                    if isinstance(pt, dict) and not pt.get("thought") and pt.get("text")
+                ]
+                txt = "\n".join(text_parts) if text_parts else str((parts[0].get("text") if parts else "") or "")
                 um = body.get("usageMetadata") or {}
                 usage = {
                     "prompt_tokens": int(um.get("promptTokenCount") or 0),

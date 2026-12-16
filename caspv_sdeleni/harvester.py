@@ -24,8 +24,8 @@ from typing import Any
 from bs4 import BeautifulSoup
 import trafilatura
 
-from caspv_sdeleni.config import WebSourcesConfig, load_web_sources
-from caspv_sdeleni.db import now_utc_iso
+from caspv_sdeleni.config import WebSourcesConfig, load_config, load_web_sources
+from caspv_sdeleni.db import db_session, log_audit, now_utc_iso
 from caspv_sdeleni.paths import RuntimePaths, ensure_runtime_dirs, get_paths
 
 
@@ -427,6 +427,32 @@ def extract_bytes_text(filename: str, data: bytes, max_chars: int = 18000, _dept
     return clean, extra_warnings + san_warns
 
 
+def cleanup_expired_podklady(paths: RuntimePaths | None = None, retention_days: int | None = None) -> list[str]:
+    """Automaticky smaže nahrané soubory podkladů starší než `retention_days` dnů (výchozí 366)."""
+    p = ensure_runtime_dirs(paths or get_paths())
+    days = int(retention_days if retention_days is not None else load_config(p).workflow.podklady_retention_days)
+    if days <= 0 or not p.podklady_dir.exists():
+        return []
+    cutoff = time.time() - (days * 86400)
+    deleted: list[str] = []
+    for fpath in sorted(p.podklady_dir.iterdir()):
+        if not fpath.is_file() or fpath.name.startswith("."):
+            continue
+        try:
+            if fpath.stat().st_mtime < cutoff:
+                fpath.unlink()
+                deleted.append(fpath.name)
+        except OSError:
+            continue
+    if deleted and p.db_path.exists():
+        try:
+            with db_session(p.db_path) as conn:
+                log_audit(conn, "system", "PODKLADY_RETENTION_CLEANUP", {"retention_days": days, "deleted": deleted})
+        except Exception:
+            pass
+    return deleted
+
+
 def harvest_local_podklady(
     conn: Any,
     issue: str,
@@ -434,6 +460,7 @@ def harvest_local_podklady(
 ) -> list[dict[str, Any]]:
     """Zpracuje soubory z `/app/data/podklady` a zapíše je do tabulky `sources` s diffem proti minulému vydání."""
     p = ensure_runtime_dirs(paths or get_paths())
+    cleanup_expired_podklady(p)
     prev_hashes = {
         r["source_key"]: r["sha256"]
         for r in conn.execute(
