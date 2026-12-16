@@ -1,0 +1,77 @@
+schema: caspv.sdeleni.studio.v2
+
+organization:
+  name: "Česká asociace Sport pro všechny, z.s."
+  short_name: "ČASPV"
+  address: "Ohradské náměstí 1628/7, 155 00 Praha 5 – Stodůlky"
+  ico: "00551368"
+  web_url: "https://www.caspv.cz/"
+  archiv_url: "https://www.caspv.cz/cz/caspv/dokumenty/sdeleni-caspv/"
+  secretariat_email: "sekretariat@caspv.cz"
+
+editorial:
+  greeting: "Pohyb je život!"
+  signature_name: "Václav Šercl"
+  signature_role: "předseda ČASPV"
+  chairman_email: "predseda@example.caspv.cz"
+  from_address: "sdeleni@example.caspv.cz"
+  approval_keywords:
+    - "schvaluji"
+    - "bez připomínek"
+    - "bez pripominek"
+    - "souhlasím"
+    - "souhlasim"
+    - "může odejít"
+    - "muze odejit"
+    - "ok, odeslat"
+    - "v pořádku"
+    - "v poradku"
+  feedback_subject_keywords:
+    - "sdělení"
+    - "sdeleni"
+    - "připomínky"
+    - "pripominky"
+    - "návrh"
+    - "navrh"
+    - "caspv"
+
+workflow:
+  phase1_review_window_hours: 24
+  phase2_review_window_hours: 24
+  allow_timeout_fallback: true
+  pacing_delay_sec: 1.5
+  require_test_send_before_broadcast: true
+
+schedule:
+  enabled: true
+  mode: "1st_monday_week"
+  hour: 6
+  minute: 15
+  timezone: "Europe/Prague"
+
+pdf:
+  variant: "pdf/ua-1"
+  font_family: "Liberation Sans"
+  primary_color: "#151E68"
+  accent_color: "#175B87"
+  min_pages: 2
+  max_pages: 24
+
+llm:
+  provider: "gemini"
+  model: "gemini-2.5-pro"
+  timeout_sec: 180
+  monthly_budget_usd: 15
+
+mail:
+  backend: "local_only"
+  smtp_host: ""
+  smtp_port: 587
+  smtp_use_tls: true
+  smtp_user: ""
+  imap_host: ""
+  imap_port: 993
+  imap_user: ""
+  http_relay_provider: ""
+  boldem_enabled: false
+  boldem_list_id: ""

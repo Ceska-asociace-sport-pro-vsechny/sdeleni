@@ -1,0 +1,25 @@
+# Citlivá konfigurace, tajemství a provozní data (nikdy do Gitu!)
+.env
+.env.*
+!.env.example
+config/secrets.enc
+config/.master.key
+config/adresy_rozesilky.csv
+data/
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+*.tar.gz
+
+# Python / IDE
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.DS_Store
+Thumbs.db

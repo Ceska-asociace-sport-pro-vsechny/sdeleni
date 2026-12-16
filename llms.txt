@@ -1,0 +1,13 @@
+# Sdělení ČASPV 2.0 (Redakční studio)
+
+> Přenositelná jedno-kontejnerová webová aplikace pro přípravu, AI ověření, sazbu (PDF/UA, DOCX, Web HTML5, responsivní HTML e-mail) a 3-fázové rozesílání měsíčního spolkového zpravodaje.
+
+## Klíčové soubory
+- [AGENTS.md](AGENTS.md): Pravidla bezpečnosti, izolace kontejneru a příkazy pro AI agenty.
+- [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md): Deterministický návod instalace a migrace krok za krokem.
+- [PRIRUCKA_REDAKTORA.md](PRIRUCKA_REDAKTORA.md): Česká uživatelská příručka pro redaktora v prohlížeči.
+- [config/config.yaml](config/config.yaml): Veškerá organizace, podpis, pozdrav, časování, AI a poštovní adaptér.
+- [config/zdroje_webu.yaml](config/zdroje_webu.yaml): Seznam sledovaných webových zdrojů a povolených domén.
+- [caspv_sdeleni/cli.py](caspv_sdeleni/cli.py): CLI rozhraní (`serve`, `doctor`, `setup-token`, `publish`, `run`, `backup`).
+- [caspv_sdeleni/publisher.py](caspv_sdeleni/publisher.py): 4-formátový publikační engine (WeasyPrint PDF/UA + python-docx + WCAG Web HTML5 + Rust MRML e-mail).
+- [caspv_sdeleni/web/app.py](caspv_sdeleni/web/app.py): FastAPI webové studio + APScheduler 3.x.

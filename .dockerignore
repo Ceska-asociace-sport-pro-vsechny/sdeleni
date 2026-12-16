@@ -1,0 +1,15 @@
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+__pycache__
+*.pyc
+.pytest_cache
+.venv
+venv
+data
+config/secrets.enc
+config/.master.key
+config/adresy_rozesilky.csv
+*.tar.gz

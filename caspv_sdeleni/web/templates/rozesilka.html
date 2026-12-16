@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h1>Schválení a rozesílka – {{ issue_label }} (<code>{{ issue }}</code>)</h1>
+  <p>Stav vydání: <span class="badge badge-info">{{ row.status }}</span> | Aktuální revize: <code>{{ row.current_sha256[:12] }}</code></p>
+
+  {% if kill_errors %}
+  <div class="alert alert-err">
+    <strong>Ostré odeslání je zablokováno (Pre-flight Kill Switches):</strong>
+    <ul>{% for err in kill_errors %}<li>{{ err }}</li>{% endfor %}</ul>
+  </div>
+  {% else %}
+  <div class="alert alert-ok">Všechny předrozesílkové pojistky prošly (PDF: {{ manifest.pdf_pages }} stran, HTML e-mail: {{ manifest.email_html_bytes }} B / limit 81 920 B).</div>
+  {% endif %}
+</div>
+
+<div class="grid-3">
+  <div class="card">
+    <h3>1. Zkušební e-mail sobě</h3>
+    <p>Před ostrou rozesílkou je nutné otestovat aktuální revizi.</p>
+    {% if test_sent_ok %}
+    <div class="alert alert-ok">Test odeslán na <code>{{ row.test_sent_to }}</code> pro aktuální revizi.</div>
+    {% endif %}
+    <form method="post" action="/vydani/{{ issue }}/test-send">
+      <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+      <div class="form-row">
+        <label for="test_email">Kam poslat zkušební e-mail</label>
+        <input id="test_email" type="email" name="to_email" class="form-control" value="{{ user.email }}" required />
+      </div>
+      <button type="submit" class="btn btn-accent">Odeslat testovací e-mail</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3>2. Schválení revize</h3>
+    <p>Jakákoli pozdější úprava textu schválení automaticky zruší.</p>
+    {% if approved_ok %}
+    <div class="alert alert-ok">Revize schválena ({{ row.approved_by }}).</div>
+    {% endif %}
+    <form method="post" action="/vydani/{{ issue }}/schvalit">
+      <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+      <button type="submit" class="btn btn-primary" {% if kill_errors %}disabled{% endif %}>Schválit aktuální revizi</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3>3. Odeslání fází</h3>
+    <p><strong>Fáze 1 (Předseda):</strong> {{ counts.chairman }} | <strong>Fáze 2 (VV/Sekr.):</strong> {{ counts.vv_secretariat }} | <strong>Fáze 3 (Všem):</strong> {{ counts.broadcast_all }}</p>
+    <form method="post" action="/vydani/{{ issue }}/rozeslat" style="margin-bottom:8px;">
+      <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+      <button type="submit" name="stage" value="chairman" class="btn btn-sm">Odeslat Fázi 1 (Předseda)</button>
+      <button type="submit" name="stage" value="vv_secretariat" class="btn btn-sm">Odeslat Fázi 2 (VV)</button>
+    </form>
+    <button type="button" class="btn btn-danger"
+      onclick="document.getElementById('broadcast-modal').classList.add('open')"
+      {% if kill_errors or not approved_ok or not test_sent_ok %}disabled{% endif %}>
+      Ostrá rozesílka všem ({{ counts.broadcast_all }} adres)
+    </button>
+  </div>
+</div>
+
+<div id="broadcast-modal" class="modal-backdrop">
+  <div class="modal-card">
+    <h2>Potvrzení ostré rozesílky</h2>
+    <p>Odesíláte vydání <strong>{{ manifest.subject }}</strong> pro <strong>{{ counts.broadcast_all }}</strong> příjemců (přílohy PDF {{ manifest.pdf_pages }} stran + DOCX).</p>
+    <p style="font-size:0.86rem;color:var(--muted);">Ukázka příjemců: {{ sample_recipients|join(", ") }}</p>
+    <form method="post" action="/vydani/{{ issue }}/rozeslat">
+      <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+      <input type="hidden" name="stage" value="broadcast" />
+      <div class="form-row">
+        <label for="confirm_code">Pro potvrzení napište kód vydání <code>{{ issue }}</code></label>
+        <input id="confirm_code" name="confirm_code" class="form-control" required placeholder="{{ issue }}" />
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button type="button" class="btn" onclick="document.getElementById('broadcast-modal').classList.remove('open')">Zrušit</button>
+        <button type="submit" class="btn btn-danger">Potvrdit a odeslat</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

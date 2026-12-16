@@ -1,0 +1,7 @@
+Uživatelem schválené redakční pravidlo – 12. 10. 2026
+
+Ve Sdělení ČASPV nevytvářet samostatné tabulky ani stránky konkrétních krajů.
+Krajské akce spojovat do společného přehledu všech krajů; je možné členění podle měsíců nebo období.
+Ve sloupci Místo uvádět název kraje a město nebo sportoviště, například Středočeský / Dobřichovice, Liberecký / TJ Rochlice nebo Praha / Hala Lužiny.
+Není třeba další samostatný sloupec Kraj. Při zařazování nových akcí zachovat společné tabulky a časové řazení; u známého měsíce bez konkrétního dne nevymýšlet datum.
+Zachovat zdroje a upozornění na nejasné termíny, ceny, kapacity nebo možnosti přihlášení. Zdroj jednoho kraje může být uveden v běžné společné rubrice zdrojů, nikoli jako samostatná krajská tabulka.

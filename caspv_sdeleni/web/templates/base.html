@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ title|default("Sdělení ČASPV – Redakční studio") }}</title>
+  <link rel="stylesheet" href="/static/app.css" />
+  <script defer src="/static/studio.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">
+      <span>Sdělení ČASPV 2.0</span>
+    </a>
+    {% if user %}
+    <nav class="nav-links" aria-label="Hlavní navigace">
+      <a href="/" class="{% if active_nav == 'dashboard' %}active{% endif %}">Přehled</a>
+      <a href="/podklady" class="{% if active_nav == 'podklady' %}active{% endif %}">Podklady</a>
+      <a href="/vydani/{{ current_issue|default('2027_01') }}" class="{% if active_nav == 'editor' %}active{% endif %}">Editor a náhled</a>
+      <a href="/vydani/{{ current_issue|default('2027_01') }}/rozesilka" class="{% if active_nav == 'rozesilka' %}active{% endif %}">Rozesílka</a>
+      <a href="/adresy" class="{% if active_nav == 'adresy' %}active{% endif %}">Adresář</a>
+      <a href="/nastaveni" class="{% if active_nav == 'nastaveni' %}active{% endif %}">Nastavení</a>
+      <a href="/doctor" class="{% if active_nav == 'doctor' %}active{% endif %}">Zdraví</a>
+      <form method="post" action="/logout" style="display:inline;">
+        <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+        <button type="submit" class="btn btn-sm">Odhlásit ({{ user.username }})</button>
+      </form>
+    </nav>
+    {% endif %}
+  </header>
+
+  <main class="page-wrap">
+    {% if flash_ok %}
+    <div class="alert alert-ok">{{ flash_ok }}</div>
+    {% endif %}
+    {% if flash_err %}
+    <div class="alert alert-err">{{ flash_err }}</div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

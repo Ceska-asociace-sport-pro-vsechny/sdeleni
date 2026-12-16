@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="grid-2">
+  <div class="card">
+    <h1>Přidat příjemce</h1>
+    <form method="post" action="/adresy/pridat">
+      <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+      <div class="grid-2">
+        <div class="form-row"><label>E-mail</label><input type="email" name="email" class="form-control" required /></div>
+        <div class="form-row"><label>Jméno / Organizace</label><input name="jmeno" class="form-control" required /></div>
+      </div>
+      <div class="grid-2">
+        <div class="form-row"><label>Role</label><input name="role" class="form-control" placeholder="KASPV / VV / Oddíl" /></div>
+        <div class="form-row">
+          <label>Fáze doručení</label>
+          <select name="faze" class="form-control">
+            <option value="chairman">Fáze 1 – Předseda</option>
+            <option value="vv_secretariat">Fáze 2 – VV a sekretariát</option>
+            <option value="broadcast_kaspv" selected>Fáze 3 – Kraj (KASPV)</option>
+            <option value="broadcast_pridruzene">Fáze 3 – Přidružený svaz</option>
+          </select>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary">Přidat do adresáře</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Import / Export CSV (Excel)</h2>
+    <p>Aktivní příjemci: Fáze 1 ({{ counts.chairman }}), Fáze 2 ({{ counts.vv_secretariat }}), Fáze 3 celkem ({{ counts.broadcast_all }}).</p>
+    <a href="/adresy/export" class="btn" style="margin-bottom:10px;">Stáhnout adresy_rozesilky.csv</a>
+    <form method="post" action="/adresy/import" enctype="multipart/form-data" style="display:flex;gap:8px;align-items:center;">
+      <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+      <input type="file" name="csv_file" accept=".csv" required />
+      <button type="submit" class="btn btn-accent">Nahrát CSV</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Seznam adres ({{ rows|length }})</h2>
+  <table>
+    <thead><tr><th>E-mail</th><th>Jméno</th><th>Role</th><th>Fáze</th><th>Stav</th><th>Akce</th></tr></thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td>{{ r.email }}</td>
+        <td>{{ r.jmeno }}</td>
+        <td>{{ r.role }}</td>
+        <td><code>{{ r.faze }}</code></td>
+        <td><span class="badge {% if r.stav == 'aktivni' %}badge-ok{% else %}badge-warn{% endif %}">{{ r.stav }}</span></td>
+        <td>
+          <form method="post" action="/adresy/akce" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+            <input type="hidden" name="row_id" value="{{ r.row_id }}" />
+            <button name="op" value="toggle" class="btn btn-sm">Přepnout aktivní</button>
+            <button name="op" value="delete" class="btn btn-sm btn-danger">Smazat</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

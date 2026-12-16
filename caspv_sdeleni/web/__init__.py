@@ -1,0 +1,1 @@
+"""Webové rozhraní Sdělení ČASPV."""

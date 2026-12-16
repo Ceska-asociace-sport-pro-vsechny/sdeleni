@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block content %}
+{% if row.staging_markdown %}
+<div class="card" style="border:2px solid var(--blue);">
+  <h2>Návrh úpravy od AI ke kontrole ({{ row.staging_model }})</h2>
+  <p>{{ row.staging_summary }}</p>
+  <div class="diff-box">{{ diff_html|safe }}</div>
+  <div style="display:flex;gap:10px;margin-top:12px;">
+    <form method="post" action="/vydani/{{ issue }}/staging">
+      <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+      <button name="decision" value="accept" class="btn btn-primary">Přijmout návrh AI do editoru</button>
+      <button name="decision" value="reject" class="btn btn-danger">Zahodit návrh</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<div class="grid-2">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <h2 style="margin:0;">Editor Sdělení ({{ issue }})</h2>
+      <span class="badge badge-info">{{ row.status }}</span>
+    </div>
+
+    <div class="toolbar">
+      <button type="button" class="btn btn-sm" onclick="wrapSelection('md-editor', '**','**')"><strong>Tučné</strong></button>
+      <button type="button" class="btn btn-sm" onclick="wrapSelection('md-editor', '\n### ','\n')">Hlavní rubrika</button>
+      <button type="button" class="btn btn-sm" onclick="wrapSelection('md-editor', '\n#### ',' [Oddíly]\n')">Podrubrika</button>
+      <button type="button" class="btn btn-sm" onclick="wrapSelection('md-editor', '[','](https://www.caspv.cz/)')">Odkaz</button>
+      <button type="button" class="btn btn-sm" onclick="wrapSelection('md-editor', '\n* ','')">Odrážka</button>
+    </div>
+
+    <form method="post" action="/vydani/{{ issue }}/ulozit">
+      <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+      <textarea id="md-editor" name="markdown" class="editor-area">{{ row.current_markdown }}</textarea>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+        <button type="submit" class="btn btn-primary">Uložit text a přesázet PDF + DOCX</button>
+        <a href="/vydani/{{ issue }}/rozesilka" class="btn btn-accent">Přejít na schválení a rozesílku &rarr;</a>
+      </div>
+    </form>
+
+    <hr />
+    <h3>Řízené AI úpravy (vytvoří návrh do srovnání, nepřepíše váš text)</h3>
+    <form method="post" action="/vydani/{{ issue }}/ai-uprava">
+      <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+      <div class="form-row">
+        <label for="custom_note">Co konkrétně chcete upravit nebo doplnit?</label>
+        <input id="custom_note" name="custom_note" class="form-control" placeholder="Např. doplň termín schůze VV 18. 1., zkrať část o dotacích..." />
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button type="submit" name="action_key" value="doplnit_podklady" class="btn btn-sm">Upravit dle poznámky / podkladů</button>
+        <button type="submit" name="action_key" value="zkraceni" class="btn btn-sm">Zkraťit (Smart Brevity)</button>
+        <button type="submit" name="action_key" value="spolkovy_ton" class="btn btn-sm">Spolkový tón ČASPV</button>
+        <button type="submit" name="action_key" value="kontrola_terminu" class="btn btn-sm">Zkontrolovat termíny a částky</button>
+      </div>
+    </form>
+
+    {% if citations %}
+    <hr />
+    <h3>Ověření zdrojů jedním klikem ({{ citations|length }})</h3>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;">
+      {% for cit in citations %}
+      <button type="button" class="btn btn-sm"
+        onclick='showCitationQuote({{ cit.citation_id }}, {{ cit.source_label|tojson }}, {{ cit.source_url|tojson }}, {{ cit.quote|tojson }})'>
+        [Zdroj #{{ cit.citation_id }}] {{ cit.source_label[:26] }}
+      </button>
+      {% endfor %}
+    </div>
+    <div id="provenance-drawer" class="alert alert-ok" style="display:none;margin-top:10px;">
+      <strong id="prov-title"></strong><br />
+      <a id="prov-url" href="#" target="_blank" rel="noopener"></a>
+      <p id="prov-quote" style="margin:6px 0 0 0;white-space:pre-wrap;font-size:0.86rem;"></p>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;align-items:center;">
+      <button type="button" class="btn btn-sm btn-primary preview-tab-btn" onclick="switchPreviewTab('pdf', this)">Živé PDF</button>
+      <button type="button" class="btn btn-sm preview-tab-btn" onclick="switchPreviewTab('web', this)">Web HTML5</button>
+      <button type="button" class="btn btn-sm preview-tab-btn" onclick="switchPreviewTab('email', this)">Náhled E-mailu</button>
+      <button type="button" class="btn btn-sm preview-tab-btn" onclick="switchPreviewTab('audit', this)">Audit rozporů</button>
+      <span style="flex:1;"></span>
+      <a href="/vydani/{{ issue }}/soubor/pdf" class="btn btn-sm">PDF</a>
+      <a href="/vydani/{{ issue }}/soubor/docx" class="btn btn-sm">DOCX</a>
+      <a href="/vydani/{{ issue }}/soubor/web" class="btn btn-sm">Web</a>
+      <a href="/vydani/{{ issue }}/soubor/boldem_html" class="btn btn-sm">Boldem</a>
+    </div>
+
+    <div id="pane-pdf" class="preview-pane">
+      <iframe class="preview-frame" src="/vydani/{{ issue }}/soubor/pdf?inline=1&v={{ row.current_sha256[:8] }}" title="Náhled PDF"></iframe>
+    </div>
+    <div id="pane-web" class="preview-pane" style="display:none;">
+      <iframe class="preview-frame" src="/vydani/{{ issue }}/soubor/web?inline=1&v={{ row.current_sha256[:8] }}" title="Náhled Web HTML5"></iframe>
+    </div>
+    <div id="pane-email" class="preview-pane" style="display:none;">
+      <iframe class="preview-frame" src="/vydani/{{ issue }}/soubor/email_preview?inline=1&v={{ row.current_sha256[:8] }}" title="Náhled e-mailu"></iframe>
+    </div>
+    <div id="pane-audit" class="preview-pane" style="display:none;">
+      <h3>Interní audit a rozpory (CoVe)</h3>
+      <pre style="white-space:pre-wrap;font-size:0.86rem;">{{ row.audit_markdown or "Zatím bez auditních záznamů." }}</pre>
+      {% if revisions %}
+      <h3>Historie revizí (návrat jedním klikem)</h3>
+      <table>
+        <thead><tr><th>Čas</th><th>Autor</th><th>Poznámka</th><th></th></tr></thead>
+        <tbody>
+          {% for rv in revisions %}
+          <tr>
+            <td>{{ rv.created_at_utc[:16].replace("T", " ") }}</td>
+            <td>{{ rv.author }}</td>
+            <td>{{ rv.note }}</td>
+            <td>
+              <form method="post" action="/vydani/{{ issue }}/obnovit-revizi">
+                <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+                <input type="hidden" name="rev_id" value="{{ rv.id }}" />
+                <button type="submit" class="btn btn-sm">Obnovit</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

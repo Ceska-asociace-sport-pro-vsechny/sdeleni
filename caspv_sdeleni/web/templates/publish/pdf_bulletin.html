@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8" />
+  <title>{{ doc_title }}</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 22mm 15mm 20mm 15mm;
+      @top-left {
+        content: "{{ org.short_name|upper }} • {{ issue_upper }}";
+        font-family: "{{ pdf_font }}", "Liberation Sans", "DejaVu Sans", sans-serif;
+        font-size: 8.5pt;
+        font-weight: bold;
+        color: {{ primary_color }};
+        border-bottom: 1pt solid #C8D6E8;
+        padding-bottom: 4pt;
+        margin-bottom: 6pt;
+      }
+      @top-right {
+        content: "{{ badge_text }}";
+        font-family: "{{ pdf_font }}", "Liberation Sans", "DejaVu Sans", sans-serif;
+        font-size: 8pt;
+        color: #506070;
+        border-bottom: 1pt solid #C8D6E8;
+        padding-bottom: 4pt;
+        margin-bottom: 6pt;
+      }
+      @bottom-left {
+        content: "{{ org.name }} • {{ org.address }}";
+        font-family: "{{ pdf_font }}", "Liberation Sans", "DejaVu Sans", sans-serif;
+        font-size: 7.5pt;
+        color: #556575;
+        border-top: 0.75pt solid #D4DFEC;
+        padding-top: 4pt;
+      }
+      @bottom-right {
+        content: "Strana " counter(page) " z " counter(pages);
+        font-family: "{{ pdf_font }}", "Liberation Sans", "DejaVu Sans", sans-serif;
+        font-size: 7.5pt;
+        font-weight: bold;
+        color: {{ primary_color }};
+        border-top: 0.75pt solid #D4DFEC;
+        padding-top: 4pt;
+      }
+    }
+
+    @page :first {
+      margin-top: 16mm;
+      @top-left { content: none; }
+      @top-right { content: none; }
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: "{{ pdf_font }}", "Liberation Sans", "DejaVu Sans", sans-serif;
+      font-size: 10pt;
+      line-height: 1.45;
+      color: #172333;
+      hyphens: auto;
+    }
+
+    .doc-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2pt solid {{ primary_color }};
+      padding-bottom: 8pt;
+      margin-bottom: 12pt;
+    }
+    .doc-header-brand {
+      display: flex;
+      align-items: center;
+      gap: 10pt;
+    }
+    .doc-header-logo {
+      height: 34pt;
+      width: auto;
+    }
+    .doc-kicker {
+      font-size: 8pt;
+      font-weight: bold;
+      text-transform: uppercase;
+      letter-spacing: 0.5pt;
+      color: {{ accent_color }};
+    }
+    h1.doc-title {
+      margin: 2pt 0 0 0;
+      font-size: 16pt;
+      line-height: 1.2;
+      color: {{ primary_color }};
+    }
+    .doc-status-pill {
+      font-size: 8pt;
+      font-weight: bold;
+      padding: 3pt 8pt;
+      border-radius: 4pt;
+      background: #EDF3FA;
+      color: {{ primary_color }};
+      border: 0.75pt solid #C8D8E8;
+    }
+
+    h2.sec-heading {
+      margin: 14pt 0 6pt 0;
+      padding: 4pt 8pt;
+      font-size: 12pt;
+      color: #FFFFFF;
+      background: {{ primary_color }};
+      border-radius: 3pt;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+    h3.sub-heading {
+      margin: 10pt 0 4pt 0;
+      font-size: 10.5pt;
+      color: {{ accent_color }};
+      border-bottom: 0.75pt solid #DCE6F2;
+      padding-bottom: 2pt;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+    .role-badge {
+      display: inline-block;
+      font-size: 7.5pt;
+      font-weight: bold;
+      color: {{ primary_color }};
+      background: #EAF1FA;
+      border: 0.5pt solid #B8CCE2;
+      border-radius: 3pt;
+      padding: 0.5pt 4pt;
+      margin-left: 4pt;
+      vertical-align: middle;
+    }
+
+    p {
+      margin: 0 0 6pt 0;
+      orphans: 3;
+      widows: 3;
+    }
+    p.small-note {
+      font-size: 8.5pt;
+      color: #506070;
+    }
+    ul {
+      margin: 2pt 0 7pt 0;
+      padding-left: 15pt;
+    }
+    li {
+      margin-bottom: 3pt;
+    }
+    a {
+      color: {{ accent_color }};
+      text-decoration: underline;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 5pt 0 10pt 0;
+      font-size: 8.8pt;
+      line-height: 1.32;
+    }
+    thead { display: table-header-group; }
+    tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    th {
+      background: #DCE8F5;
+      color: {{ primary_color }};
+      text-align: left;
+      font-weight: bold;
+      padding: 5pt 6pt;
+      border: 0.5pt solid #B8CCE2;
+    }
+    td {
+      padding: 4.5pt 6pt;
+      border: 0.5pt solid #D4DFEC;
+      vertical-align: top;
+    }
+    tbody tr:nth-child(even) td {
+      background: #F7FAFD;
+    }
+
+    .qr-box {
+      margin-top: 12pt;
+      padding: 8pt 10pt;
+      background: #F4F8FC;
+      border: 0.75pt solid #C8D8E8;
+      border-radius: 4pt;
+      display: flex;
+      align-items: center;
+      gap: 10pt;
+      break-inside: avoid;
+    }
+    .qr-box img {
+      width: 52pt;
+      height: 52pt;
+    }
+  </style>
+</head>
+<body>
+  <div class="doc-header">
+    <div class="doc-header-brand">
+      {% if logo_uri %}
+      <img class="doc-header-logo" src="{{ logo_uri }}" alt="Logo {{ org.short_name }}" />
+      {% endif %}
+      <div>
+        <div class="doc-kicker">{{ org.name }}</div>
+        <h1 class="doc-title">{{ doc_title }}</h1>
+      </div>
+    </div>
+    <div class="doc-status-pill">{{ badge_text }}</div>
+  </div>
+
+  {% for sec in sections %}
+  <section>
+    {% if sec.title %}
+    <h2 class="sec-heading">{{ sec.title }}</h2>
+    {% endif %}
+    {% for block in sec.blocks %}
+      {% if block.type == 'h3' %}
+        <h3 class="sub-heading">{{ block.text }}{% for tag in block.tags %} <span class="role-badge">{{ tag }}</span>{% endfor %}</h3>
+      {% elif block.type == 'p' %}
+        <p{% if block.small %} class="small-note"{% endif %}>{{ block.html|safe }}</p>
+      {% elif block.type == 'ul' %}
+        <ul>
+          {% for li in block.bullets %}
+          <li>{{ li|safe }}</li>
+          {% endfor %}
+        </ul>
+      {% elif block.type == 'table' %}
+        <table>
+          <thead>
+            <tr>
+              {% for th in block.headers %}
+              <th scope="col">{{ th|safe }}</th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in block.rows %}
+            <tr>
+              {% for cell in row %}
+              <td>{{ cell|safe }}</td>
+              {% endfor %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% elif block.type == 'qr' %}
+        <div class="qr-box">
+          {% if qr_uri %}
+          <img src="{{ qr_uri }}" alt="QR kód pro archiv {{ org.short_name }}" />
+          {% endif %}
+          <div>
+            <strong>Archiv všech vydání online:</strong><br/>
+            <a href="{{ org.archiv_url }}">{{ org.archiv_url }}</a><br/>
+            <span class="small-note">Naskenujte QR kód telefonem pro přímé otevření archivu na webu asociace.</span>
+          </div>
+        </div>
+      {% endif %}
+    {% endfor %}
+  </section>
+  {% endfor %}
+</body>
+</html>

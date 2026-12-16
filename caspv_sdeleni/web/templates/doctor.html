@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h1>Diagnostika kontejneru (Doctor)</h1>
+  <p>Celkový stav: <span class="badge {% if report.overall_ok %}badge-ok{% else %}badge-err{% endif %}">{{ "V POŘÁDKU" if report.overall_ok else "VYŽADUJE POZORNOST" }}</span></p>
+  <table>
+    <thead><tr><th>Kontrola</th><th>Stav</th><th>Detail</th></tr></thead>
+    <tbody>
+      {% for name, info in report.checks.items() %}
+      <tr>
+        <td><strong>{{ name }}</strong></td>
+        <td><span class="badge {% if info.ok %}badge-ok{% else %}badge-err{% endif %}">{{ "OK" if info.ok else "CHYBA" }}</span></td>
+        <td><code>{{ info }}</code></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div style="display:flex;gap:10px;margin-top:14px;">
+    <form method="post" action="/doctor/test-llm">
+      <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+      <button type="submit" class="btn">Otestovat spojení s AI</button>
+    </form>
+    <form method="post" action="/doctor/test-mail">
+      <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+      <button type="submit" class="btn">Otestovat poštovní bránu</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

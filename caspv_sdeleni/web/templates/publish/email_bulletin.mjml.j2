@@ -1,0 +1,134 @@
+<mjml lang="cs">
+  <mj-head>
+    <mj-title>{{ subject }}</mj-title>
+    <mj-preview>{{ preheader }}</mj-preview>
+    <mj-raw>
+      <meta name="color-scheme" content="light dark" />
+      <meta name="supported-color-schemes" content="light dark" />
+    </mj-raw>
+    <mj-attributes>
+      <mj-all font-family="Arial, Helvetica, sans-serif" />
+      <mj-text font-size="15px" line-height="1.55" color="#172333" />
+    </mj-attributes>
+    <mj-style>
+      @media (prefers-color-scheme: dark) {
+        body, .bg-outer { background-color: #111827 !important; }
+        .card-bg { background-color: #1F2937 !important; }
+        .text-main { color: #F3F4F6 !important; }
+      }
+    </mj-style>
+  </mj-head>
+  <mj-body background-color="#F2F5FA" css-class="bg-outer">
+    <mj-section background-color="{{ primary_color }}" padding="20px 24px">
+      <mj-column>
+        <mj-text color="#DCE8F5" font-size="12px" font-weight="bold" padding="0 0 4px 0" text-transform="uppercase">
+          {{ org.name }}
+        </mj-text>
+        <mj-text color="#FFFFFF" font-size="22px" font-weight="bold" line-height="1.25" padding="0">
+          {{ subject }}
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <mj-section background-color="#FFFFFF" css-class="card-bg" padding="20px 24px 10px 24px">
+      <mj-column>
+        <mj-text padding="0 0 10px 0" css-class="text-main">
+          Milé cvičitelky, milí cvičitelé a funkcionáři oddílů,<br />
+          přinášíme vám rychlý přehled z {{ issue_gen }} <strong>Sdělení {{ org.short_name }}</strong>:
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    {% if personalie %}
+    <mj-section background-color="#FFF9EB" padding="14px 24px" border-left="4px solid #D9822B">
+      <mj-column>
+        <mj-text color="#8C4A08" font-weight="bold" font-size="15px" padding="0 0 6px 0">
+          Lidé a spolkový život
+        </mj-text>
+        <mj-text padding="0" font-size="14px">
+          <ul style="margin:0;padding-left:18px;">
+            {% for item in personalie %}
+            <li>{{ item }}</li>
+            {% endfor %}
+          </ul>
+        </mj-text>
+      </mj-column>
+    </mj-section>
+    {% endif %}
+
+    {% if priorities %}
+    <mj-section background-color="#FFFFFF" padding="8px 24px 14px 24px">
+      <mj-column>
+        <mj-text color="{{ primary_color }}" font-size="16px" font-weight="bold" padding="0 0 8px 0">
+          Termínový radar (do 30 sekund)
+        </mj-text>
+        <mj-text padding="0" font-size="14px" line-height="1.5">
+          {% for p in priorities %}
+          <div style="padding:7px 0;border-bottom:1px solid #E3ECF5;">
+            <strong style="color:{{ primary_color }};">{{ p.deadline_label }}</strong>
+            {{ p.action_plain }}
+            {% if p.primary_link_url %}
+              — <a href="{{ p.primary_link_url }}" style="color:{{ accent_color }};font-weight:bold;">{{ p.primary_link_label or "Otevřít" }}</a>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </mj-text>
+      </mj-column>
+    </mj-section>
+    {% endif %}
+
+    {% if tip_mesice %}
+    <mj-section background-color="#EDF3FA" padding="14px 24px" border-left="4px solid {{ primary_color }}">
+      <mj-column>
+        <mj-text color="{{ accent_color }}" font-size="12px" font-weight="bold" padding="0 0 4px 0" text-transform="uppercase">
+          Tip měsíce k včasnému přihlášení
+        </mj-text>
+        <mj-text color="{{ primary_color }}" font-size="16px" font-weight="bold" padding="0 0 6px 0">
+          {{ tip_mesice.title }}
+        </mj-text>
+        <mj-text padding="0 0 10px 0" font-size="14px">
+          {{ tip_mesice.summary }}
+        </mj-text>
+        <mj-button background-color="{{ accent_color }}" color="#FFFFFF" font-weight="bold" align="left" href="{{ tip_mesice.cta_url }}" padding="0">
+          Přejít na přihlášku a propozice &rarr;
+        </mj-button>
+      </mj-column>
+    </mj-section>
+    {% endif %}
+
+    <mj-section background-color="#FFFFFF" padding="16px 24px 10px 24px">
+      <mj-column>
+        <mj-button background-color="{{ primary_color }}" color="#FFFFFF" font-size="15px" font-weight="bold" href="{{ web_url }}">
+          Otevřít celé Sdělení online ({{ page_count }} stran) &rarr;
+        </mj-button>
+        <mj-text font-size="13px" color="#506070" padding="10px 0 0 0" align="center">
+          <a href="{{ pdf_url }}" style="color:{{ accent_color }};font-weight:bold;">Stáhnout PDF pro tisk a nástěnku</a>
+          &nbsp;•&nbsp;
+          <a href="{{ docx_url }}" style="color:{{ accent_color }};font-weight:bold;">Stáhnout Word (DOCX) pro kraje</a>
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <mj-section background-color="#FFFFFF" padding="8px 24px 18px 24px">
+      <mj-column>
+        <mj-text font-size="15px" line-height="1.55" padding="0">
+          <strong>{{ greeting }}</strong><br /><br />
+          {{ signature_name }}<br />
+          <span style="color:#506070;font-size:14px;">{{ signature_role }}</span>
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <mj-section background-color="#F4F7FB" padding="14px 24px">
+      <mj-column>
+        <mj-text font-size="12px" color="#506070" line-height="1.5" padding="0">
+          <strong>{{ org.name }}</strong> • {{ org.address }} • IČO {{ org.ico }}<br />
+          Web: <a href="{{ org.web_url }}" style="color:{{ accent_color }};">{{ org.web_url }}</a> • E-mail: <a href="mailto:{{ org.secretariat_email }}" style="color:{{ accent_color }};">{{ org.secretariat_email }}</a><br />
+          {% if include_unsubscribe %}
+          Nechcete-li tyto přehledy dále dostávat, můžete se <a href="{{ unsubscribe_placeholder }}" style="color:{{ accent_color }};">odhlásit jedním kliknutím</a>.
+          {% endif %}
+        </mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>

@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card" style="max-width:760px;margin:20px auto;">
+  <h1>První spuštění – Průvodce nastavením Sdělení ČASPV</h1>
+  <p>Tento 5-krokový průvodce nastaví vaše redakční studio uvnitř kontejneru. Po uložení můžete kdykoli vše změnit v sekci <strong>Nastavení</strong>.</p>
+
+  <form method="post" action="/setup">
+    <div class="form-row">
+      <label for="setup_token">1. Jednorázový instalační token (z logu kontejneru nebo <code>caspv setup-token</code>)</label>
+      <input id="setup_token" name="setup_token" class="form-control" required placeholder="Zadejte instalační token" />
+    </div>
+
+    <hr />
+    <h3>Krok 1: Účet správce</h3>
+    <div class="grid-2">
+      <div class="form-row">
+        <label for="username">Uživatelské jméno</label>
+        <input id="username" name="username" class="form-control" value="admin" required />
+      </div>
+      <div class="form-row">
+        <label for="display_name">Jméno a příjmení</label>
+        <input id="display_name" name="display_name" class="form-control" value="Redakce ČASPV" required />
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="form-row">
+        <label for="admin_email">E-mail správce</label>
+        <input id="admin_email" type="email" name="admin_email" class="form-control" value="sekretariat@caspv.cz" required />
+      </div>
+      <div class="form-row">
+        <label for="password">Silné heslo (min. 8 znaků)</label>
+        <input id="password" type="password" name="password" class="form-control" minlength="8" required />
+      </div>
+    </div>
+
+    <hr />
+    <h3>Krok 2: AI model (volitelně lze doplnit i později)</h3>
+    <div class="grid-3">
+      <div class="form-row">
+        <label for="llm_provider">Poskytovatel AI</label>
+        <select id="llm_provider" name="llm_provider" class="form-control">
+          <option value="gemini" selected>Google Gemini API</option>
+          <option value="openai">OpenAI API</option>
+          <option value="anthropic">Anthropic Claude API</option>
+          <option value="openrouter">OpenRouter</option>
+          <option value="ollama">Ollama (lokální)</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label for="llm_model">Model</label>
+        <input id="llm_model" name="llm_model" class="form-control" value="{{ cfg.llm.model }}" />
+      </div>
+      <div class="form-row">
+        <label for="llm_api_key">API klíč (zašifruje se v secrets.enc)</label>
+        <input id="llm_api_key" type="password" name="llm_api_key" class="form-control" placeholder="Můžete nechat prázdné pro test" />
+      </div>
+    </div>
+
+    <hr />
+    <h3>Krok 3: Pošta a rozesílka</h3>
+    <div class="grid-2">
+      <div class="form-row">
+        <label for="mail_backend">Režim pošty</label>
+        <select id="mail_backend" name="mail_backend" class="form-control">
+          <option value="local_only" selected>Zkušební režim na disk (bez odesílání)</option>
+          <option value="smtp_imap">Vlastní schránka SMTP + IMAP</option>
+          <option value="http_relay">HTTP API (Brevo / Resend)</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label for="chairman_email">E-mail předsedy (Fáze 1)</label>
+        <input id="chairman_email" type="email" name="chairman_email" class="form-control" value="{{ cfg.editorial.chairman_email }}" required />
+      </div>
+    </div>
+
+    <hr />
+    <h3>Krok 4: Podpis a spolkový pozdrav</h3>
+    <div class="grid-3">
+      <div class="form-row">
+        <label for="greeting">Pozdrav</label>
+        <input id="greeting" name="greeting" class="form-control" value="{{ cfg.editorial.greeting }}" required />
+      </div>
+      <div class="form-row">
+        <label for="signature_name">Jméno v podpisu</label>
+        <input id="signature_name" name="signature_name" class="form-control" value="{{ cfg.editorial.signature_name }}" required />
+      </div>
+      <div class="form-row">
+        <label for="signature_role">Funkce v podpisu</label>
+        <input id="signature_role" name="signature_role" class="form-control" value="{{ cfg.editorial.signature_role }}" required />
+      </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Dokončit nastavení a vstoupit do studia</button>
+  </form>
+</div>
+{% endblock %}

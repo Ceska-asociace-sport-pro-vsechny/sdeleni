@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="grid-2">
+  <div class="card">
+    <h1>Nastavení Sdělení a AI</h1>
+    <form method="post" action="/nastaveni">
+      <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+      <h3>Podpis, pozdrav a kontakty</h3>
+      <div class="grid-2">
+        <div class="form-row"><label>Pozdrav</label><input name="greeting" class="form-control" value="{{ cfg.editorial.greeting }}" required /></div>
+        <div class="form-row"><label>Podpis – Jméno</label><input name="signature_name" class="form-control" value="{{ cfg.editorial.signature_name }}" required /></div>
+      </div>
+      <div class="grid-2">
+        <div class="form-row"><label>Podpis – Funkce</label><input name="signature_role" class="form-control" value="{{ cfg.editorial.signature_role }}" required /></div>
+        <div class="form-row"><label>E-mail předsedy</label><input type="email" name="chairman_email" class="form-control" value="{{ cfg.editorial.chairman_email }}" required /></div>
+      </div>
+      <div class="form-row"><label>Odesílací adresa (From)</label><input type="email" name="from_address" class="form-control" value="{{ cfg.editorial.from_address }}" required /></div>
+
+      <h3>AI poskytovatel a rozpočet</h3>
+      <div class="grid-3">
+        <div class="form-row">
+          <label>Poskytovatel</label>
+          <select name="llm_provider" class="form-control">
+            {% for p in ['gemini','openai','anthropic','openrouter','ollama'] %}
+            <option value="{{ p }}" {% if cfg.llm.provider == p %}selected{% endif %}>{{ p }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row"><label>Model</label><input name="llm_model" class="form-control" value="{{ cfg.llm.model }}" /></div>
+        <div class="form-row"><label>Měsíční limit (USD)</label><input type="number" name="monthly_budget_usd" class="form-control" value="{{ cfg.llm.monthly_budget_usd }}" /></div>
+      </div>
+      <div class="form-row"><label>Nový LLM API klíč (nechte prázdné pro zachování stávajícího)</label><input type="password" name="llm_api_key" class="form-control" /></div>
+
+      <h3>Pošta a Boldem</h3>
+      <div class="grid-2">
+        <div class="form-row">
+          <label>Poštovní adaptér</label>
+          <select name="mail_backend" class="form-control">
+            {% for b in ['local_only','smtp_imap','http_relay','mcp_gateway'] %}
+            <option value="{{ b }}" {% if cfg.mail.backend == b %}selected{% endif %}>{{ b }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row"><label>SMTP Host</label><input name="smtp_host" class="form-control" value="{{ cfg.mail.smtp_host }}" /></div>
+      </div>
+      <div class="grid-3">
+        <div class="form-row"><label>SMTP Port</label><input type="number" name="smtp_port" class="form-control" value="{{ cfg.mail.smtp_port }}" /></div>
+        <div class="form-row"><label>SMTP Uživatel</label><input name="smtp_user" class="form-control" value="{{ cfg.mail.smtp_user }}" /></div>
+        <div class="form-row"><label>SMTP Heslo (prázdné = beze změny)</label><input type="password" name="smtp_password" class="form-control" /></div>
+      </div>
+      <div class="grid-3">
+        <div class="form-row"><label>IMAP Host</label><input name="imap_host" class="form-control" value="{{ cfg.mail.imap_host }}" /></div>
+        <div class="form-row"><label>IMAP Uživatel</label><input name="imap_user" class="form-control" value="{{ cfg.mail.imap_user }}" /></div>
+        <div class="form-row"><label>IMAP Heslo</label><input type="password" name="imap_password" class="form-control" /></div>
+      </div>
+      <button type="submit" class="btn btn-primary">Uložit nastavení</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Záloha a přenos na jiný server</h2>
+    <p>Stáhne jeden archiv <code>.tar.gz</code> obsahující veškerou konfiguraci, zašifrované klíče, databázi vydání i nahrané podklady.</p>
+    <a href="/zaloha/stahnout" class="btn btn-accent">Stáhnout přenosnou zálohu (.tar.gz)</a>
+
+    <hr />
+    <h2>Sledované webové zdroje ({{ sources_count }})</h2>
+    <p>Redakční weby lze upravit přímo zde v YAML souboru <code>config/zdroje_webu.yaml</code>.</p>
+    <form method="post" action="/nastaveni/zdroje">
+      <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+      <textarea name="sources_yaml" class="editor-area" style="min-height:260px;">{{ sources_yaml }}</textarea>
+      <button type="submit" class="btn" style="margin-top:8px;">Uložit seznam webů</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

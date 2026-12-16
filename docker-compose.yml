@@ -1,0 +1,61 @@
+services:
+  caspv-sdeleni:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: caspv-sdeleni-studio:2.0.0
+    container_name: caspv-sdeleni
+    restart: unless-stopped
+    user: "1000:1000"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "${CASPV_BIND_PORT:-8080}:8080"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - TZ=Europe/Prague
+      - CASPV_BASE_URL=${CASPV_BASE_URL:-http://localhost:8080}
+    # Všechna provozní data i konfigurace žijí v pojmenovaných svazcích uvnitř Dockeru (/app/config, /app/data)
+    volumes:
+      - caspv_sdeleni_config:/app/config
+      - caspv_sdeleni_data:/app/data
+
+  # Volitelný profil pro automatické HTTPS přes Let's Encrypt:
+  # docker compose --profile https up -d
+  caddy:
+    image: caddy:2.9-alpine
+    container_name: caspv-sdeleni-caddy
+    restart: unless-stopped
+    profiles: ["https"]
+    depends_on:
+      - caspv-sdeleni
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - CASPV_DOMAIN=${CASPV_DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caspv_caddy_data:/data
+      - caspv_caddy_config:/config
+
+  # Volitelný profil pro bezpečný přístup bez otevírání portů firewallu:
+  # docker compose --profile tunnel up -d
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: caspv-sdeleni-tunnel
+    restart: unless-stopped
+    profiles: ["tunnel"]
+    depends_on:
+      - caspv-sdeleni
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+
+volumes:
+  caspv_sdeleni_config:
+  caspv_sdeleni_data:
+  caspv_caddy_data:
+  caspv_caddy_config:

@@ -1,0 +1,157 @@
+schema: caspv.sdeleni.sources.v2
+
+sources:
+  # 1. ČASPV centrální (19)
+  - {category: caspv_central, key: caspv_home, url: "https://www.caspv.cz/"}
+  - {category: caspv_central, key: caspv_aktuality, url: "https://www.caspv.cz/cz/aktuality/"}
+  - {category: caspv_central, key: caspv_kalendar, url: "https://www.caspv.cz/cz/kalendar-akci/"}
+  - {category: caspv_central, key: caspv_tlca, url: "https://www.caspv.cz/cz/kalendar-akci/terminova-listina-centralnich-akci/"}
+  - {category: caspv_central, key: caspv_tl_kaspv, url: "https://www.caspv.cz/cz/kalendar-akci/souhrnna-terminova-listina-kaspv/"}
+  - {category: caspv_central, key: caspv_sdeleni_archiv, url: "https://www.caspv.cz/cz/caspv/dokumenty/sdeleni-caspv/"}
+  - {category: caspv_central, key: caspv_evidence, url: "https://www.caspv.cz/cz/caspv/evidence-clenu/"}
+  - {category: caspv_central, key: caspv_vedeni_mr, url: "https://www.caspv.cz/cz/caspv/vykonny-vybor-kontrolni-komise/komise-vv-caspv/metodicka-rada/vedeni-metodicke-rady-caspv/"}
+  - {category: caspv_central, key: caspv_mr, url: "https://www.caspv.cz/cz/metodicka-rada/"}
+  - {category: caspv_central, key: caspv_vg_dok_muzi, url: "https://www.caspv.cz/cz/metodicka-rada/komise-vseobecne-gymnastiky/dokumenty-komise/dokumenty-muzske-slozky/"}
+  - {category: caspv_central, key: caspv_vg_dok_zeny, url: "https://www.caspv.cz/cz/metodicka-rada/komise-vseobecne-gymnastiky/dokumenty-komise/dokumenty-zenske-slozky/"}
+  - {category: caspv_central, key: caspv_zapoleni, url: "https://www.caspv.cz/cz/projekty/zapoleni-na-dalku/"}
+  - {category: caspv_central, key: caspv_plavecka, url: "https://www.caspv.cz/cz/projekty/plavecka-soutez-mest/"}
+  - {category: caspv_central, key: caspv_casopis, url: "https://www.caspv.cz/cz/casopis-pohyb-je-zivot/"}
+  - {category: caspv_central, key: caspv_urazove, url: "https://www.caspv.cz/cz/caspv/dokumenty/smlouvy/urazove-pojisteni/"}
+  - {category: caspv_central, key: caspv_cestovni, url: "https://www.caspv.cz/cz/caspv/dokumenty/smlouvy/cestovni-pojisteni/"}
+  - {category: caspv_central, key: caspv_osa, url: "https://www.caspv.cz/cz/caspv/dokumenty/smlouvy/osa-intergram/"}
+  - {category: caspv_central, key: caspv_clenstvi, url: "https://www.caspv.cz/cz/caspv/jak-se-stat-clenem/"}
+  - {category: caspv_central, key: cov_osa, url: "https://www.olympijskytym.cz/osa-integram"}
+
+  # 2. Všech 14 krajských asociací KASPV (17)
+  - {category: kaspv_14, key: kaspv_rozcestnik, url: "https://www.caspv.cz/cz/sport-pro-vsechny-kaspv/"}
+  - {category: kaspv_14, key: spv_praha, url: "https://www.spvpraha.cz/"}
+  - {category: kaspv_14, key: kaspv_praha, url: "https://www.caspv.cz/cz/sport-pro-vsechny-kaspv/prazska-kaspv/kalendar-akci/"}
+  - {category: kaspv_14, key: kaspv_stredoceska, url: "https://www.caspv.cz/cz/sport-pro-vsechny-kaspv/stredoceska-kaspv/kalendar-akci/"}
+  - {category: kaspv_14, key: kaspv_jihoceska, url: "https://www.caspv.cz/cz/sport-pro-vsechny-kaspv/jihoceska-kaspv/kalendar-akci/"}
+  - {category: kaspv_14, key: kaspv_plzenska, url: "https://www.caspv.cz/cz/sport-pro-vsechny-kaspv/plzenska-kaspv/kalendar-akci/"}
+  - {category: kaspv_14, key: kaspv_karlovarska, url: "https://www.caspv.cz/cz/sport-pro-vsechny-kaspv/karlovarska-kaspv/kalendar-akci/"}
+  - {category: kaspv_14, key: kaspv_ustecka, url: "https://www.caspv.cz/cz/sport-pro-vsechny-kaspv/ustecka-kaspv/kalendar-akci/"}
+  - {category: kaspv_14, key: kaspv_ustecka_main, url: "https://www.caspv.cz/cz/sport-pro-vsechny-kaspv/ustecka-kaspv/"}
+  - {category: kaspv_14, key: kaspv_liberecka, url: "https://www.caspv.cz/cz/sport-pro-vsechny-kaspv/liberecka-kaspv/kalendar-akci/"}
+  - {category: kaspv_14, key: kaspv_kralovehradecka, url: "https://www.caspv.cz/cz/sport-pro-vsechny-kaspv/kralovehradecka-kaspv/kalendar-akci/"}
+  - {category: kaspv_14, key: kaspv_pardubicka, url: "https://www.caspv.cz/cz/sport-pro-vsechny-kaspv/pardubicka-kaspv/kalendar-akci/"}
+  - {category: kaspv_14, key: kaspv_vysocina, url: "https://www.caspv.cz/cz/sport-pro-vsechny-kaspv/kaspv-vysocina/kalendar-akci/"}
+  - {category: kaspv_14, key: kaspv_jihomoravska, url: "https://www.caspv.cz/cz/sport-pro-vsechny-kaspv/jihomoravska-kaspv/kalendar-akci/"}
+  - {category: kaspv_14, key: kaspv_olomoucka, url: "https://www.caspv.cz/cz/sport-pro-vsechny-kaspv/olomoucka-kaspv/kalendar-akci/"}
+  - {category: kaspv_14, key: kaspv_zlinska, url: "https://www.caspv.cz/cz/sport-pro-vsechny-kaspv/zlinska-kaspv/kalendar-akci/"}
+  - {category: kaspv_14, key: kaspv_moravskoslezska, url: "https://www.caspv.cz/cz/sport-pro-vsechny-kaspv/moravskoslezska-kaspv/kalendar-akci/"}
+
+  # 3. Instituce, vzdělávání a sociální sítě (8)
+  - {category: instituce, key: cus_home, url: "https://www.cuscz.cz/"}
+  - {category: instituce, key: cus_zpravodaj, url: "https://www.cuscz.cz/o-nas/zpravodaj-cus.html"}
+  - {category: instituce, key: vos_cus, url: "https://vos-cus.cz/trenerska-skola-kurzy/trenerska-skola/"}
+  - {category: instituce, key: nsa_home, url: "https://nsa.gov.cz/"}
+  - {category: instituce, key: nsa_dotace, url: "https://nsa.gov.cz/dotace/"}
+  - {category: instituce, key: ministr_sportu, url: "https://ministrsportu.cz/"}
+  - {category: instituce, key: dzs_sport, url: "https://www.dzs.cz/program/erasmus/sport"}
+  - {category: instituce, key: yt_caspv, url: "https://www.youtube.com/@caspv-pohybjezivot/videos"}
+
+  # 4. Dotační portály 14 krajů (15)
+  - {category: dotace_kraje, key: dot_praha, url: "https://praha.eu/dotace-a-granty"}
+  - {category: dotace_kraje, key: dot_stredocesky, url: "https://stredoceskykraj.cz/web/urad/dotace"}
+  - {category: dotace_kraje, key: dot_jihocesky, url: "https://pz.kraj-jihocesky.gov.cz/"}
+  - {category: dotace_kraje, key: dot_plzensky, url: "https://dotace.plzensky-kraj.cz/verejnost/dotacnitituly"}
+  - {category: dotace_kraje, key: dot_karlovarsky, url: "https://dotace.kr-karlovarsky.cz/gordic/ginis/app/RAP05/"}
+  - {category: dotace_kraje, key: dot_ustecky, url: "https://www.kr-ustecky.cz/dotace"}
+  - {category: dotace_kraje, key: dot_liberecky, url: "https://dotace.kraj-lbc.cz/telovychova-a-sport"}
+  - {category: dotace_kraje, key: dot_khk, url: "https://dotace.khk.cz/request"}
+  - {category: dotace_kraje, key: dot_pardubicky, url: "https://www.pardubickykraj.cz/dotace"}
+  - {category: dotace_kraje, key: dot_vysocina, url: "https://www.fondvysociny.cz/dotace/default/aktivni?kat=999"}
+  - {category: dotace_kraje, key: dot_vysocina_pripr, url: "https://www.fondvysociny.cz/dotace/default/pripravujeme"}
+  - {category: dotace_kraje, key: dot_jmk, url: "https://dotace.kr-jihomoravsky.cz/"}
+  - {category: dotace_kraje, key: dot_olk, url: "https://www.olkraj.cz/dotace-granty-prispevky-cl-305.html"}
+  - {category: dotace_kraje, key: dot_zlk, url: "https://zlinskykraj.cz/dotace"}
+  - {category: dotace_kraje, key: dot_msk, url: "https://www.msk.cz/temata/dotace/index.html"}
+
+  # 5. Nadace (8)
+  - {category: nadace, key: nadace_cez, url: "https://www.nadacecez.cz/cs/vyhlasovana-grantova-rizeni"}
+  - {category: nadace, key: nadace_tipsport, url: "https://nadacetipsport.cz/"}
+  - {category: nadace, key: nadace_via, url: "https://www.nadacevia.cz/"}
+  - {category: nadace, key: nadace_kb, url: "https://www.kontobariery.cz/"}
+  - {category: nadace, key: nadace_nfsa, url: "https://www.nfsa.cz/"}
+  - {category: nadace, key: nadace_orlen, url: "https://www.nadaceorlenunipetrol.cz/"}
+  - {category: nadace, key: nadace_csob, url: "https://csobpomaharegionum.csob.cz/"}
+  - {category: nadace, key: nadace_olymp, url: "https://www.olympijskytym.cz/nadace"}
+
+  # 6. Přidružené organizace, svazy a rekreační střediska ČASPV (7)
+  - {category: pridruzene_svazy, key: svaz_cawa, url: "https://www.armwrestling.cz/"}
+  - {category: pridruzene_svazy, key: svaz_cfms, url: "https://majoretsport.cz/"}
+  - {category: pridruzene_svazy, key: svaz_cdo, url: "https://czechdance.org/"}
+  - {category: pridruzene_svazy, key: svaz_csrs, url: "http://www.csrs.cz/"}
+  - {category: pridruzene_svazy, key: svaz_cjr, url: "https://www.czechjumprope.cz/"}
+  - {category: pridruzene_svazy, key: stredisko_doubi, url: "https://www.sportkempdoubi.cz/"}
+  - {category: pridruzene_svazy, key: stredisko_zinkovy, url: "https://www.sportcentrumzinkovy.cz/"}
+
+allowed_domains:
+  - caspv.cz
+  - caspv.inrs.cz
+  - evidencecaspv.cz
+  - spvpraha.cz
+  - cuscz.cz
+  - vos-cus.cz
+  - nsa.gov.cz
+  - ministrsportu.cz
+  - msmt.gov.cz
+  - dzs.cz
+  - erasmus-plus.ec.europa.eu
+  - dotaceeu.cz
+  - olympijskytym.cz
+  - youtube.com
+  - youtu.be
+  - facebook.com
+  - instagram.com
+  - praha.eu
+  - granty.praha.eu
+  - stredoceskykraj.cz
+  - kraj-jihocesky.cz
+  - pz.kraj-jihocesky.gov.cz
+  - plzensky-kraj.cz
+  - kr-karlovarsky.cz
+  - kr-ustecky.cz
+  - kraj-lbc.cz
+  - khk.cz
+  - pardubickykraj.cz
+  - fondvysociny.cz
+  - kr-jihomoravsky.cz
+  - olkraj.cz
+  - zlinskykraj.cz
+  - msk.cz
+  - nadacecez.cz
+  - nadacetipsport.cz
+  - nadacevia.cz
+  - kontobariery.cz
+  - nfsa.cz
+  - nadaceorlenunipetrol.cz
+  - csob.cz
+  - forms.gle
+  - docs.google.com
+  - ptupraha.cz
+  - gymfed.cz
+  - sportujou.cz
+  - osa.cz
+  - intergram.cz
+  - kooperativa.cz
+  - pvzp.cz
+  - uniqa.cz
+  - allianz.cz
+  - generaliceska.cz
+  - risy.cz
+  - justice.cz
+  - financnisprava.gov.cz
+  - mfcr.cz
+  - mpsv.cz
+  - gov.cz
+  - underarmour.cz
+  - armwrestling.cz
+  - majoretsport.cz
+  - czechdance.org
+  - csrs.cz
+  - czechjumprope.cz
+  - sportkempdoubi.cz
+  - sportcentrumzinkovy.cz
+  - eet.gov.cz

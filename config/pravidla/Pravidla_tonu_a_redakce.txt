@@ -1,0 +1,45 @@
+Uživatelem schválené redakční pravidlo – 16. 10. 2026: Lidský, spolkový a přirozený tón Sdělení ČASPV
+
+1. Základní princip tónu:
+Sdělení ČASPV musí být psáno lidským, srozumitelným a přirozeným spolkovým jazykem. Nesmí působit jako forenzní audit, policejní protokol ani strojový výstup umělé inteligence. Text vychází ze spolkové sounáležitosti – píšeme jako kolegové z asociace cvičitelům, trenérům, funkcionářům a členským oddílům.
+
+2. Zákaz přenášení interní auditní kuchyně do členského textu:
+Do textu bulletinu určeného čtenářům NEPATŘÍ interní technologické poznámky, alibistické disclaimery ani rozbory chyb v dodaných materiálech:
+- ZAKÁZÁNO: Alibistická hlášení o fázích sběru dat (např. „Původní informace ověřeny k 1. říjnu; doplněné podklady k 12. říjnu 2026. U akcí s označeným rozporem...“).
+  -> SPRÁVNĚ: V záhlaví uvést prosté datum „Stav k 12. říjnu 2026“ a v textu přirozenou radu: „Vzhledem k možným změnám v kapacitách doporučujeme předem ověřit podrobnosti u pořadatele.“
+- ZAKÁZÁNO: Rozbory překlepů v podkladech (např. „V záhlaví je datum 2026, ale v propagačním textu zůstala také věta s datem roku 2025...“).
+  -> SPRÁVNĚ: Uvést pouze platný stav a termín, případně stručné upozornění na platné datum bez rozebírání historie chyb.
+- ZAKÁZÁNO: Zbytečné uvádění akcí, které již proběhly. Pokud to není nezbytně nutné, akce z minulých dnů do bulletinu ani do tabulek vůbec nedávat – je to zbytečné a zabírá to cenné místo pro nadcházející nabídky a důležité termíny.
+  -> VÝJIMKA: O proběhlé akci psát POUZE tehdy, pokud je k ní věcná KRITIKA nebo podnět ze spolku (v takovém případě uvést konkrétní kritiku a k ní konstruktivní NÁVRH ŘEŠENÍ, jak se to příště napraví či vylepší), nebo pokud jde o něco podobného závažného. Bez věcné kritiky a řešení či jiné závažné skutečnosti proběhlé akce zcela vynechat!
+
+3. Kam patří rozpory a kontrolní nálezy:
+Důkladné ověřování zdrojů, evidence nesrovnalostí a ochrana proti šíření chybných dat zůstávají v plné platnosti, ale patří výhradně do interních výstupů:
+- Do interního auditu aktuálního vydání v redakčním studiu.
+- Přímo do těla průvodního e-mailu pro předsedu v povinné rubrice „Rozpory a otázky k potvrzení“.
+Člen a cvičitel v tělocvičně potřebuje jasné, věcné a použitelné informace, nikoli číst o redakčních pochybnostech.
+
+4. Stylistická pravidla pro lidský a partnerský tón:
+- Používat aktivní, vstřícné a partnerské obraty: „Připomínáme blížící se termín...“, „Doporučujeme...“, „Přinášíme přehled novinek...“, „V hospodářské části najdete...“, „Děkujeme za účast...“.
+- Vyhýbat se nadměrnému trpnému rodu, řetězení podstatných jmen a suchému úřednickému žargonu.
+- Informovat konstruktivně: místo pouhého konstatování, co nelze nebo co propadlo, nabízet přímý další krok, kontakt a řešení.
+- Zachovávat důstojnost, respekt k práci dobrovolných cvičitelů a soulad se Stanovami ČASPV.
+- Všechny peněžní částky (v Kč, EUR i USD) ve Sdělení i v průvodních e-mailech zaokrouhlovat na celá čísla bez desetinných míst (např. 148 Kč, 50 000 Kč, 4 USD).
+
+5. Pravidla pro distribuční e-maily a dvouvrstvou distribuci (aktualizováno 12. 11. 2026 dle výzkumů SDT, NN/g Eye-Tracking a doručitelnosti 2026):
+- E-mail ke schválení (pro předsedu ČASPV):
+  - Přesný, analytický, věcný a logický; odesílá se z nakonfigurované redakční schránky s přiloženým PDF i DOCX.
+  - Obsahuje kompletní výpis všech chyb a nesrovnalostí v dodaných podkladech a na webech pořadatelů (povinná rubrika „Rozpory a otázky k potvrzení“), přehled personálií a technické parametry příloh (velikost, počet stran, počet klikatelných odkazů, SHA-256).
+- Ostrá distribuce pro členy (dvouvrstvý hybridní model – „60sekundový e-mail na mobil + referenční PDF/DOCX/Web“):
+  - Předmět: Vždy prostý a přirozený „Sdělení ČASPV – [měsíc] [rok]“ (bez zbytečného a byrokratického slova „Schválené“).
+  - Odesílací okno: Ideálně úterý až čtvrtek 08:30–10:30 Europe/Prague (nejvyšší čtenost mimo pondělní zahlcení a páteční útlum).
+  - Struktura těla e-mailu (skenovatelná v F-vzorci do 45–60 sekund i na telefonu bez otevírání PDF, žádné výpisy chyb ani auditní poznámky):
+    1. Lidé a spolkový život (pouze pokud dané číslo personálie přináší): uctění památky, životní jubilea a přednostní čestné místo pro VYZNAMENANÉ / OCENĚNÉ členy ČASPV (uznání práce dobrovolníků dle Self-Determination Theory). Pokud číslo personálie neobsahuje, rubrika se plynule vynechá.
+    2. Co vyřídit a do kdy: 3–5 nejbližších klíčových termínů z úvodní tabulky s tučným datem na začátku řádku a přímým odkazem.
+    3. Tip měsíce k přihlášení: jedna nejdůležitější blížící se celostátní akce s brzkou uzávěrkou a přímým odkazem na přihlášku.
+    4. Odkaz na plné znění / přílohy podle vrstvy příjemců:
+       - Vrstva 5A (14 krajských asociací KASPV a VV – po schválení předsedou): přikládá se plné tiskové PDF (s aktivními odkazy a QR kódem na nástěnku) i editovatelný Word (DOCX) pro krajské zpravodaje.
+       - Vrstva 5B (širší členská základna, odbory SPV a cvičitelé – hromadná rozesílka přes Boldem / ESP): jednosloupcový responzivní HTML (600 px) a prostý text BEZ binárních příloh (ochrana proti spam filtrům Seznam.cz, Gmail a Outlook), s výrazným tlačítkem na archiv caspv.cz / mobilní HTML5 verzi a jednoklikovým odhlášením dle RFC 8058 a § 7 odst. 3 zákona č. 480/2004 Sb.
+    5. Závěrečný pozdrav a podpis ve všech rozesílaných e-mailech (VV/sekretariát, Vrstva 5A KASPV i Vrstva 5B Boldem):
+       - Výchozí pozdrav: „Pohyb je život!“ (nepoužívat neurčitou frázi „S přátelským spolkovým pozdravem“).
+       - Výchozí podpis: „Václav Šercl / předseda ČASPV“ (upravitelné v nastavení studia).
+

@@ -1,0 +1,33 @@
+# Příručka redaktora – Sdělení ČASPV 2.0
+
+Vítejte v webovém **Redakčním studiu Sdělení ČASPV**. Vše ovládáte jednoduše v internetovém prohlížeči bez znalosti programování nebo příkazové řádky.
+
+---
+
+## 1. Jak začít (První spuštění)
+1. Otevřete adresu studia ve svém prohlížeči (např. `http://localhost:8080`).
+2. Na obrazovce **První nastavení (`/setup`)** vyplňte jednorázový token (dostanete ho od správce nebo z logu při instalaci), vytvořte si heslo a potvrďte podpis předsedy a spolkový pozdrav (*Pohyb je život!*).
+3. Pokud ještě nemáte API klíč k AI nebo poštovní údaje, můžete je doplnit kdykoli později v záložce **Nastavení**.
+
+## 2. Jak vložit podklady pro nové číslo
+1. V horním menu klikněte na **Podklady**.
+2. Přetáhněte soubory od oddílů a komisí myší do rámečku (podporovány jsou Word `.docx`, `.pdf`, Excel `.xlsx`/`.xls`, prezentace `.pptx`, uložené e-maily `.msg`/`.eml` a `.txt`).
+3. Na stránce **Přehled** klikněte na **„Posbírat zdroje a vygenerovat návrh (AI)“**. Průběh uvidíte živě na ukazateli.
+
+## 3. Jak upravit text a zkontrolovat fakta
+1. V záložce **Editor a náhled** máte vlevo text Sdělení s tlačítky pro tučné písmo, nadpisy a odkazy, vpravo okamžitý náhled vysázeného **PDF**, **Webu**, **E-mailu** i **Auditu rozporů**.
+2. **Ověření jedním klikem:** Tlačítka `[Zdroj #N]` pod editorem ukážou přesnou větu a odkaz z původního podkladu, odkud AI informaci převzalo. (Při tisku a rozesílce se tyto interní značky samy schovají.)
+3. **Úpravy pomocí AI bez rizika:** Do políčka pod editorem napište česky, co chcete změnit (např. *„Doplň termín 20. 2. a zkrať zprávu o grantech“*), a zvolte akci. AI nejprve ukáže barevné srovnání změn nahoře – vy rozhodnete tlačítkem **Přijmout** nebo **Zahodit**.
+4. Po každé úpravě klikněte na **„Uložit text a přesázet PDF + DOCX“** a zkontrolujte živé PDF vpravo.
+5. V pravém panelu na záložce **Audit rozporů** se kdykoli můžete vrátit ke starší uložené verzi jediným kliknutím.
+
+## 4. Jak Sdělení schválit a rozeslat (3 pojistky proti omylu)
+V záložce **Rozesílka** vidíte stav kontrol před odesláním:
+1. **Odeslat testovací e-mail:** Nejprve pošlete náhled sobě na kontrolu. Dokud neodešlete test aktuální verze, ostrá rozesílka je zamčená.
+2. **Schválit aktuální revizi:** Tím potvrdíte text ke zveřejnění. *(Pozor: kdykoli poté text znovu upravíte, schválení se pro jistotu samo zruší.)*
+3. **Odeslání po fázích:** Můžete odeslat nejprve **Fázi 1 (Předseda)**, poté **Fázi 2 (VV a sekretariát)** a nakonec po vypsání kódu vydání spustit **Ostrou rozesílku všem**.
+   *(V automatickém režimu plánovač vše sám posouvá v 1. týdnu v měsíci od pondělí do středy v 06:15.)*
+
+## 5. Správa adresáře a přenos na jiný počítač
+- V záložce **Adresář** přidáváte, vypínáte a mažete příjemce, nebo si jedním kliknutím stáhnete/nahrajete tabulku CSV pro Excel.
+- V záložce **Nastavení** můžete kdykoli změnit podpis, pozdrav, seznam sledovaných krajských webů nebo kliknout na **„Stáhnout přenosnou zálohu (.tar.gz)“** – z tohoto jediného souboru lze celé studio během chvíle obnovit na jakémkoli jiném počítači nebo serveru.

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h1>Podklady pro vydání ({{ current_issue }})</h1>
+  <p>Nahrajte dokumenty od oddílů a komisí (<code>.docx</code>, <code>.pdf</code>, <code>.xlsx</code>, <code>.xls</code>, <code>.pptx</code>, <code>.msg</code>, <code>.eml</code>, <code>.txt</code>). Vše zůstává bezpečně uvnitř kontejneru.</p>
+
+  <form id="podklady-upload-form" method="post" action="/podklady/upload" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+    <input id="podklady-file-input" type="file" name="files" multiple style="display:none;" />
+    <div id="podklady-dropzone" class="dropzone">
+      <strong>Přetáhněte soubory myší sem</strong> nebo klikněte pro výběr z počítače
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Nahrané podklady ({{ files|length }})</h2>
+  <table>
+    <thead><tr><th>Název souboru</th><th>Velikost</th><th>Změněno</th><th>Akce</th></tr></thead>
+    <tbody>
+      {% for f in files %}
+      <tr>
+        <td><strong>{{ f.name }}</strong></td>
+        <td>{{ f.size_kb }} KB</td>
+        <td>{{ f.mtime }}</td>
+        <td>
+          <form method="post" action="/podklady/smazat" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+            <input type="hidden" name="filename" value="{{ f.name }}" />
+            <button type="submit" class="btn btn-sm btn-danger">Smazat</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" style="color:var(--muted);">Zatím nebyly nahrány žádné soubory.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

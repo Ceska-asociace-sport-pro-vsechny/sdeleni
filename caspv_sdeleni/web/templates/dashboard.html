@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block content %}
+<div id="job-progress-box" class="progress-box" style="{% if not active_job_id %}display:none;{% endif %}">
+  <strong>Běží úloha na pozadí:</strong> <span id="job-progress-msg">Spouštím…</span>
+  <div class="progress-bar-outer"><div id="job-progress-bar" class="progress-bar-inner" style="width:10%;"></div></div>
+</div>
+{% if active_job_id %}
+<script>document.addEventListener("DOMContentLoaded", () => attachJobStream("{{ active_job_id }}"));</script>
+{% endif %}
+
+{% if unknown_block %}
+<div class="alert alert-err">
+  <strong>POZOR – BLOKACE ODESLÁNÍ (UNKNOWN):</strong> U vydání <code>{{ unknown_block.issue }}</code> (fáze <code>{{ unknown_block.stage }}</code>, příjemce <code>{{ unknown_block.recipient }}</code>) skončil dřívější pokus o odeslání bez potvrzení.
+  <form method="post" action="/vydani/{{ unknown_block.issue }}/reconcile" style="margin-top:8px;">
+    <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+    <button name="resolution" value="SENT_VERIFIED" class="btn btn-sm">Potvrdit jako odeslané</button>
+    <button name="resolution" value="NOT_SENT_CLEARED" class="btn btn-sm btn-danger">Neodešlo – odblokovat</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="grid-3">
+  <div class="card">
+    <h3>Aktuální vydání</h3>
+    <p style="font-size:1.3rem;font-weight:700;margin:4px 0;">{{ issue_label }} (<code>{{ current_issue }}</code>)</p>
+    <span class="badge badge-info">{{ current_row.status }}</span>
+    <p style="color:var(--muted);font-size:0.86rem;margin-top:8px;">
+      Plánovač: {{ cfg.schedule.mode }} v {{ "%02d:%02d"|format(cfg.schedule.hour, cfg.schedule.minute) }} ({{ cfg.schedule.timezone }})
+    </p>
+  </div>
+
+  <div class="card">
+    <h3>Spotřeba AI</h3>
+    <p style="font-size:1.3rem;font-weight:700;margin:4px 0;">{{ ai_summary.total_tokens }} tokenů</p>
+    <p style="margin:0;">Odhadovaná cena: <strong>~{{ ai_summary.estimated_usd_int }} USD</strong> (limit {{ cfg.llm.monthly_budget_usd }} USD/měs.)</p>
+    <p style="color:var(--muted);font-size:0.86rem;margin-top:6px;">Model: {{ cfg.llm.provider }} / {{ cfg.llm.model }}</p>
+  </div>
+
+  <div class="card">
+    <h3>Rychlé akce</h3>
+    <form method="post" action="/vydani/{{ current_issue }}/vygenerovat" style="margin-bottom:8px;">
+      <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+      <button type="submit" class="btn btn-primary" style="width:100%;">Posbírat zdroje a vygenerovat návrh (AI)</button>
+    </form>
+    <div style="display:flex;gap:8px;">
+      <a href="/vydani/{{ current_issue }}" class="btn" style="flex:1;">Otevřít editor</a>
+      <a href="/vydani/{{ current_issue }}/rozesilka" class="btn btn-accent" style="flex:1;">Schválit &amp; Rozeslat</a>
+    </div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Všechna vydání</h2>
+    <form method="post" action="/vydani/nove" style="display:flex;gap:8px;margin-bottom:12px;">
+      <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+      <input name="issue" class="form-control" placeholder="RRRR_MM (např. 2027_01)" pattern="\d{4}_\d{2}" required style="max-width:220px;" />
+      <button type="submit" class="btn">Založit / otevřít vydání</button>
+    </form>
+    <table>
+      <thead><tr><th>Vydání</th><th>Stav</th><th>Aktualizováno</th><th>Akce</th></tr></thead>
+      <tbody>
+        {% for it in issues %}
+        <tr>
+          <td><strong>{{ it.issue }}</strong></td>
+          <td><span class="badge badge-info">{{ it.status }}</span></td>
+          <td>{{ it.updated_at_utc[:16].replace("T", " ") }}</td>
+          <td>
+            <a href="/vydani/{{ it.issue }}" class="btn btn-sm">Editor</a>
+            <a href="/vydani/{{ it.issue }}/rozesilka" class="btn btn-sm">Rozesílka</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Poslední záznamy auditu</h2>
+    <table>
+      <thead><tr><th>Čas (UTC)</th><th>Uživatel</th><th>Událost</th><th>Vydání</th></tr></thead>
+      <tbody>
+        {% for a in audits %}
+        <tr>
+          <td>{{ a.ts_utc[:19].replace("T", " ") }}</td>
+          <td>{{ a.actor }}</td>
+          <td>{{ a.action }}</td>
+          <td>{{ a.issue }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
