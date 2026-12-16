@@ -88,7 +88,7 @@ def test_web_studio_end_to_end(isolated_env):
     tok = get_or_create_setup_token(p)
     assert tok
 
-    assert __version__ == "3.3"
+    assert __version__ == "3.4"
 
     with TestClient(app) as client:
         # 1. Unauthenticated /healthz
@@ -901,6 +901,8 @@ def test_live_pdf_manual_download_and_dynamic_updates(isolated_env):
         assert "gemini-4-hydrogen" in txt1
         assert "spravce@example.org" in txt1
         assert "AQ.SECRETMANUALKEY12345" not in txt1
+        assert "ČÁST A" in txt1 and "ČÁST B" in txt1
+        assert "JEN SPRÁVCE" in txt1 and "REDAKTOR" in txt1
         assert "sokol-beh-hora-louka-42" not in txt1
 
         # Po změně nastavení se další stažení návodu ihned přegeneruje s novými hodnotami
@@ -1034,6 +1036,8 @@ def test_editor_rbac_settings_doctor_manual_and_running_job_lock(isolated_env):
         assert ed_pdf.status_code == 200
         ed_txt = "\n".join(pg.extract_text() or "" for pg in PdfReader(io.BytesIO(ed_pdf.content)).pages)
         assert "Ahoj sportovci!" in ed_txt
+        assert "ČÁST A" in ed_txt and "ČÁST B" in ed_txt
+        assert "JEN SPRÁVCE" in ed_txt and "REDAKTOR" in ed_txt
         assert "gemini-4-hydrogen" not in ed_txt
         assert "Měsíční limit AI" not in ed_txt
         assert "AQ.ADMINSUPERKEY1234" not in ed_txt

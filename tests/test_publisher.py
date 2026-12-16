@@ -8,7 +8,7 @@ from docx import Document
 
 from caspv_sdeleni.config import load_config
 from caspv_sdeleni.paths import get_paths
-from caspv_sdeleni.publisher import parse_markdown_to_sections, publish_issue
+from caspv_sdeleni.publisher import _markdown_doc_to_html, parse_markdown_to_sections, publish_issue
 from caspv_sdeleni.validators import EMAIL_MAX_BYTES
 
 
@@ -84,3 +84,25 @@ def test_publish_includes_compiled_by_in_all_four_footers(isolated_env):
     assert "Jana Redaktorka" in email_html
     assert "Číslo sestavil/a:" in (p.vydani_dir / "2027_07" / "5A_KASPV_email.txt").read_text(encoding="utf-8")
     assert "Jana Redaktorka" in (p.vydani_dir / "2027_07" / "5B_Boldem_email.txt").read_text(encoding="utf-8")
+
+
+
+def test_markdown_doc_to_html_renders_roles_tables_and_callouts_safely():
+    md = (
+        "# Ignorovaný hlavní nadpis\n\n"
+        "| Sloupec | Role |\n"
+        "|---|---|\n"
+        "| Úprava | [REDAKTOR] |\n"
+        "| Odeslání <script>alert(1)</script> | [JEN SPRÁVCE] |\n\n"
+        "## ČÁST A – Redaktor [REDAKTOR]\n\n"
+        "> [JEN SPRÁVCE] Schválení je vyhrazeno správci.\n\n"
+        "## ČÁST B – Správce [JEN SPRÁVCE]\n"
+    )
+    rendered = _markdown_doc_to_html(md)
+    assert 'class="part-heading part-editor"' in rendered
+    assert 'class="part-heading part-admin"' in rendered
+    assert 'class="admin-callout"' in rendered
+    assert 'class="role-badge role-badge-admin">Jen Správce</span>' in rendered
+    assert 'class="role-badge role-badge-editor">Redaktor</span>' in rendered
+    assert "<table>" in rendered and '<th scope="col">' in rendered
+    assert "<script>" not in rendered and "&lt;script&gt;" in rendered

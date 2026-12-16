@@ -678,7 +678,7 @@ def publish_issue_from_db_or_sample(issue: str, approved: bool = False) -> dict[
 
 
 def _inline_manual_md_to_html(md_line: str) -> str:
-    """Bezpečně převede inline Markdown (`code`, odkazy, **bold**, *italic*) na HTML s českou vlnou."""
+    """Bezpečně převede inline Markdown (`code`, odkazy, **bold**, *italic* a štítky rolí) na HTML s českou vlnou."""
     placeholders: dict[str, str] = {}
     counter = 0
 
@@ -707,6 +707,9 @@ def _inline_manual_md_to_html(md_line: str) -> str:
 
     s = re.sub(r"`([^`]+)`", repl_code, md_line or "")
     s = LINK_RE.sub(repl_link, s)
+    s = s.replace("[JEN SPRÁVCE]", store('<span class="role-badge role-badge-admin">Jen Správce</span>'))
+    s = s.replace("[REDAKTOR I SPRÁVCE]", store('<span class="role-badge role-badge-both">Redaktor i Správce</span>'))
+    s = s.replace("[REDAKTOR]", store('<span class="role-badge role-badge-editor">Redaktor</span>'))
     s = apply_czech_nbsp(s)
     escaped = html.escape(s)
     escaped = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", escaped)
@@ -736,12 +739,46 @@ def _markdown_doc_to_html(md_text: str) -> str:
             out.append("<hr />")
             i += 1
             continue
+        if s.startswith(">"):
+            q_lines: list[str] = []
+            while i < len(lines) and lines[i].strip().startswith(">"):
+                q_lines.append(lines[i].strip()[1:].strip())
+                i += 1
+            q_raw = " ".join(part for part in q_lines if part)
+            cls = "admin-callout" if ("[JEN SPRÁVCE]" in q_raw or "Jen Správce" in q_raw) else "info-callout"
+            out.append(f'<div class="{cls}"><p>{_inline_manual_md_to_html(q_raw)}</p></div>')
+            continue
+        if s.startswith("|") and "|" in s[1:]:
+            tbl_rows: list[list[str]] = []
+            while i < len(lines):
+                row_s = lines[i].strip()
+                if not (row_s.startswith("|") and "|" in row_s[1:]):
+                    break
+                i += 1
+                if re.match(r"^\|\s*[-:|\s]+\|$", row_s):
+                    continue
+                tbl_rows.append(_parse_table_row(row_s))
+            if tbl_rows:
+                hdr_cells = "".join(f'<th scope="col">{_inline_manual_md_to_html(c)}</th>' for c in tbl_rows[0])
+                body_rows = "".join(
+                    "<tr>" + "".join(f"<td>{_inline_manual_md_to_html(c)}</td>" for c in row) + "</tr>"
+                    for row in tbl_rows[1:]
+                )
+                out.append(f"<table>\n<thead><tr>{hdr_cells}</tr></thead>\n<tbody>{body_rows}</tbody>\n</table>")
+            continue
         if s.startswith("### "):
             out.append(f"<h3>{_inline_manual_md_to_html(s[4:].strip())}</h3>")
             i += 1
             continue
         if s.startswith("## "):
-            out.append(f"<h2>{_inline_manual_md_to_html(s[3:].strip())}</h2>")
+            heading_raw = s[3:].strip()
+            if "ČÁST B" in heading_raw or "[JEN SPRÁVCE]" in heading_raw:
+                h_cls = ' class="part-heading part-admin"'
+            elif "ČÁST A" in heading_raw:
+                h_cls = ' class="part-heading part-editor"'
+            else:
+                h_cls = ""
+            out.append(f"<h2{h_cls}>{_inline_manual_md_to_html(heading_raw)}</h2>")
             i += 1
             continue
         if s.startswith("# "):
@@ -756,7 +793,7 @@ def _markdown_doc_to_html(md_text: str) -> str:
                     break
                 item_lines = [cur[2:].strip()]
                 i += 1
-                while i < len(lines) and lines[i].startswith(("  ", "\t")) and not lines[i].strip().startswith(("- ", "* ", "#", "---")):
+                while i < len(lines) and lines[i].startswith(("  ", "\t")) and not lines[i].strip().startswith(("- ", "* ", "#", "---", ">", "|")):
                     cont = lines[i].strip()
                     if not cont:
                         break
@@ -774,7 +811,7 @@ def _markdown_doc_to_html(md_text: str) -> str:
                     break
                 item_lines = [m_ol.group(1).strip()]
                 i += 1
-                while i < len(lines) and lines[i].startswith(("  ", "\t")) and not re.match(r"^\d+\.\s+", lines[i].strip()) and not lines[i].strip().startswith(("- ", "* ", "#", "---")):
+                while i < len(lines) and lines[i].startswith(("  ", "\t")) and not re.match(r"^\d+\.\s+", lines[i].strip()) and not lines[i].strip().startswith(("- ", "* ", "#", "---", ">", "|")):
                     cont = lines[i].strip()
                     if not cont:
                         break
@@ -788,7 +825,7 @@ def _markdown_doc_to_html(md_text: str) -> str:
         i += 1
         while i < len(lines):
             nxt = lines[i].strip()
-            if not nxt or nxt in ("---", "***", "___") or nxt.startswith(("#", "- ", "* ")) or re.match(r"^\d+\.\s+", nxt):
+            if not nxt or nxt in ("---", "***", "___") or nxt.startswith(("#", "- ", "* ", ">", "|")) or re.match(r"^\d+\.\s+", nxt):
                 break
             para_lines.append(nxt)
             i += 1

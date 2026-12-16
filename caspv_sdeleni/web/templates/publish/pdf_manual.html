@@ -188,6 +188,73 @@
     tr {
       page-break-inside: avoid;
     }
+    .role-badge {
+      display: inline-block;
+      font-size: 7.5pt;
+      font-weight: bold;
+      text-transform: uppercase;
+      letter-spacing: 0.3pt;
+      padding: 1.5pt 5pt;
+      border-radius: 3pt;
+      vertical-align: middle;
+      white-space: nowrap;
+      margin-left: 3pt;
+    }
+    .role-badge-editor {
+      background: #E6EFFA;
+      color: #151E68;
+      border: 0.6pt solid #B5CBE6;
+    }
+    .role-badge-both {
+      background: #E6F4EC;
+      color: #0F5132;
+      border: 0.6pt solid #A7D7BA;
+    }
+    .role-badge-admin {
+      background: #FEF3C7;
+      color: #92400E;
+      border: 0.6pt solid #D97706;
+    }
+    h2.part-heading {
+      padding: 7pt 10pt;
+      border-left: none;
+      border-radius: 4pt;
+      color: #FFFFFF;
+      font-size: 12.5pt;
+      margin: 16pt 0 8pt 0;
+    }
+    h2.part-heading.part-editor {
+      background: {{ primary_color }};
+    }
+    h2.part-heading.part-admin {
+      page-break-before: always;
+      background: #7C2D12;
+    }
+    h2.part-heading .role-badge {
+      font-size: 7.8pt;
+      margin-left: 6pt;
+    }
+    .admin-callout {
+      background: #FFF8EB;
+      border: 0.75pt solid #F3D19E;
+      border-left: 3.5pt solid #B45309;
+      border-radius: 4pt;
+      padding: 7pt 10pt;
+      margin: 6pt 0 10pt 0;
+      page-break-inside: avoid;
+    }
+    .admin-callout p, .info-callout p {
+      margin: 0;
+    }
+    .info-callout {
+      background: #F4F8FC;
+      border: 0.75pt solid #C8D6E8;
+      border-left: 3.5pt solid {{ primary_color }};
+      border-radius: 4pt;
+      padding: 7pt 10pt;
+      margin: 6pt 0 10pt 0;
+      page-break-inside: avoid;
+    }
   </style>
 </head>
 <body>
@@ -209,7 +276,11 @@
   <div class="meta-strip">
     <strong>Vygenerováno živě:</strong> {{ generated_at }}
     {% if base_url %} &nbsp;•&nbsp; <strong>Adresa studia:</strong> <code>{{ base_url }}</code>{% endif %}
-    &nbsp;•&nbsp; <strong>Bezpečnost:</strong> Dokument neobsahuje hesla, API klíče ani seznamy e-mailových příjemců.
+    &nbsp;•&nbsp; <strong>Bezpečnost:</strong> Dokument neobsahuje hesla, API klíče ani seznamy e-mailových příjemců.<br />
+    <strong>Legenda rolí v návodu:</strong>
+    <span class="role-badge role-badge-editor">Redaktor</span> každodenní tvorba Sdělení &nbsp;•&nbsp;
+    <span class="role-badge role-badge-both">Redaktor i Správce</span> společná funkce &nbsp;•&nbsp;
+    <span class="role-badge role-badge-admin">Jen Správce</span> technická správa, rozesílka a schvalování kódu (podrobně v <strong>Části B</strong> na konci)
   </div>
 
   <h2>Aktuální stav vaší instalace (generováno živě)</h2>
@@ -246,21 +317,21 @@
   <table>
     <thead>
       <tr>
-        <th scope="col" style="width:26%;">Cesta v prohlížeči</th>
+        <th scope="col" style="width:21%;">Cesta v prohlížeči</th>
+        <th scope="col" style="width:20%;">Role</th>
         <th scope="col">K čemu stránka slouží</th>
       </tr>
     </thead>
     <tbody>
-      <tr><td><code>/</code></td><td><strong>Přehled:</strong> založení nového vydání, spuštění sběru zdrojů a generování AI návrhu s živým ukazatelem.</td></tr>
-      <tr><td><code>/podklady</code></td><td><strong>Podklady:</strong> nahrávání souborů (DOCX, PDF, Excel, PPTX, MSG/EML, TXT i ZIP balíky) pro aktuální číslo.</td></tr>
-      <tr><td><code>/zdroje</code></td><td><strong>Sledované zdroje:</strong> přidávání, filtrování a odebírání sledovaných webů s automatickým povolením domény.</td></tr>
-      <tr><td><code>/vydani/RRRR_MM</code></td><td><strong>Editor a náhled:</strong> úprava Markdown textu, živé náhledy PDF/Web/E-mail, revize a chat <em>AI Redaktor</em> s předáváním <em>AI Správci</em>.</td></tr>
-      <tr><td><code>/asistent</code></td><td><strong>AI Asistent:</strong> celostránkový chat s AI Redaktorem a schvalování změn kódu navržených AI Správcem (s rollbackem).</td></tr>
-      <tr><td><code>/adresy</code></td><td><strong>Adresář:</strong> správa příjemců 1. vlny, VV/sekretariátu i ostré rozesílky a export/import CSV.</td></tr>
-      <tr><td><code>/nastaveni</code></td><td><strong>Nastavení:</strong> redakční pozdrav, podpis, změna hesla a stažení PDF návodu (správce navíc řídí AI model, poštu, uživatele a zálohu <code>.tar.gz</code>).</td></tr>
-      {% if include_admin_details %}
-      <tr><td><code>/doctor</code></td><td><strong>Diagnostika (jen správce):</strong> kontrola integrity databáze, fontů, WeasyPrintu, AI spojení a pošty.</td></tr>
-      {% endif %}
+      <tr><td><code>/</code></td><td><span class="role-badge role-badge-both">Redaktor i Správce</span></td><td><strong>Přehled:</strong> založení nového vydání, spuštění sběru zdrojů a generování AI návrhu s živým ukazatelem.</td></tr>
+      <tr><td><code>/podklady</code></td><td><span class="role-badge role-badge-both">Redaktor i Správce</span></td><td><strong>Podklady:</strong> nahrávání souborů (DOCX, PDF, Excel, PPTX, MSG/EML, TXT i ZIP balíky) pro aktuální číslo.</td></tr>
+      <tr><td><code>/zdroje</code></td><td><span class="role-badge role-badge-both">Redaktor i Správce</span></td><td><strong>Sledované zdroje:</strong> přidávání, filtrování a odebírání sledovaných webů s automatickým povolením domény.</td></tr>
+      <tr><td><code>/vydani/RRRR_MM</code></td><td><span class="role-badge role-badge-both">Redaktor i Správce</span></td><td><strong>Editor a náhled:</strong> úprava Markdown textu, živé náhledy PDF/Web/E-mail, revize a chat <em>AI Redaktor</em> s předáváním <em>AI Správci</em>.</td></tr>
+      <tr><td><code>/asistent</code></td><td><span class="role-badge role-badge-both">Redaktor i Správce</span></td><td><strong>AI Asistent:</strong> chat s AI Redaktorem; schvalování změn kódu AI Správce je vyhrazeno <span class="role-badge role-badge-admin">Jen Správce</span>.</td></tr>
+      <tr><td><code>/adresy</code></td><td><span class="role-badge role-badge-both">Redaktor i Správce</span></td><td><strong>Adresář:</strong> správa příjemců 1. vlny, VV/sekretariátu i ostré rozesílky a export/import CSV.</td></tr>
+      <tr><td><code>/vydani/…/rozesilka</code></td><td><span class="role-badge role-badge-admin">Jen Správce</span></td><td><strong>Rozesílka:</strong> Redaktor otestuje a schválí revizi; ostré odeslání Fází 1–3 spouští pouze Správce.</td></tr>
+      <tr><td><code>/nastaveni</code></td><td><span class="role-badge role-badge-both">Redaktor i Správce</span></td><td><strong>Nastavení:</strong> Redaktor upravuje podpis, pozdrav, své heslo a stahuje návod; AI, poštu, uživatele a zálohu <code>.tar.gz</code> řídí <span class="role-badge role-badge-admin">Jen Správce</span>.</td></tr>
+      <tr><td><code>/doctor</code></td><td><span class="role-badge role-badge-admin">Jen Správce</span></td><td><strong>Zdraví (diagnostika):</strong> kontrola databáze, fontů, WeasyPrintu, AI spojení a pošty.</td></tr>
     </tbody>
   </table>
 
