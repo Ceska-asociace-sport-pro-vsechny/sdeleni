@@ -45,10 +45,11 @@
 
   <div class="card">
     <h3>3. Odeslání fází</h3>
-    <p><strong>Fáze 1 (Předseda):</strong> {{ counts.chairman }} | <strong>Fáze 2 (VV/Sekr.):</strong> {{ counts.vv_secretariat }} | <strong>Fáze 3 (Všem):</strong> {{ counts.broadcast_all }}</p>
+    <p><strong>Fáze 1 (1. vlna – návrh):</strong> {{ counts.chairman }} | <strong>Fáze 2 (VV/Sekr.):</strong> {{ counts.vv_secretariat }} | <strong>Fáze 3 (Všem):</strong> {{ counts.broadcast_all }}</p>
+    <p style="font-size:0.84rem;color:var(--muted);">1. vlna odchází na: <code>{{ phase1_recipients|join(", ") }}</code> (<a href="/nastaveni">změnit v Nastavení</a>)</p>
     <form method="post" action="/vydani/{{ issue }}/rozeslat" style="margin-bottom:8px;">
       <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
-      <button type="submit" name="stage" value="chairman" class="btn btn-sm">Odeslat Fázi 1 (Předseda)</button>
+      <button type="submit" name="stage" value="chairman" class="btn btn-sm">Odeslat Fázi 1 (1. vlna)</button>
       <button type="submit" name="stage" value="vv_secretariat" class="btn btn-sm">Odeslat Fázi 2 (VV)</button>
     </form>
     <button type="button" class="btn btn-danger"

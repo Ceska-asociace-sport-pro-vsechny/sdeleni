@@ -1,5 +1,5 @@
 email,jmeno,role,faze,stav,poznamka
-predseda@example.caspv.cz,Předseda ČASPV,Předseda,chairman,aktivni,Fáze 1 - prvotní kontrola předsedy
+spravce@example.caspv.cz,Správce redakce,Správce,chairman,aktivni,Fáze 1 - první kontrola návrhu
 sekretariat@example.caspv.cz,Sekretariát ČASPV,Sekretariát,vv_secretariat,aktivni,Fáze 2 - sekretariát a VV
 clen.vv@example.caspv.cz,Člen VV ČASPV,Výkonný výbor,vv_secretariat,aktivni,Fáze 2 - připomínkování VV
 kraj.stredocesky@example.caspv.cz,Středočeská KASPV,KASPV,broadcast_kaspv,aktivni,Fáze 3 - krajská asociace

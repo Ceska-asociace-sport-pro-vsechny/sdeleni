@@ -31,7 +31,7 @@ class EditorialConfig(BaseModel):
     greeting: str = "Pohyb je život!"
     signature_name: str = "Václav Šercl"
     signature_role: str = "předseda ČASPV"
-    chairman_email: str = "predseda@example.caspv.cz"
+    chairman_email: str = "spravce@example.caspv.cz"
     from_address: str = "sdeleni@example.caspv.cz"
     approval_keywords: list[str] = Field(
         default_factory=lambda: [

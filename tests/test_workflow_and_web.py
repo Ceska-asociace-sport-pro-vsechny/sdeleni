@@ -201,14 +201,13 @@ def test_nist_onboarding_email_login_invites_and_magic_link(isolated_env):
         )
         assert weak_pw.status_code == 303 and "12" in weak_pw.headers["location"]
 
-        # 3. Úspěšný privátní setup bez ručního tokenu (login = e-mail)
+        # 3. Úspěšný privátní setup bez ručního tokenu (login = e-mail, 1. vlna automaticky = e-mail správce)
         ok_setup = client.post(
             "/setup",
             data={
                 "display_name": "Hlavní Správce",
                 "admin_email": "spravce@example.org",
                 "password": "sokol-beh-hora-louka-42",
-                "chairman_email": "predseda@example.org",
                 "greeting": "Pohyb je život!",
                 "signature_name": "Václav Šercl",
                 "signature_role": "předseda ČASPV",
@@ -217,11 +216,38 @@ def test_nist_onboarding_email_login_invites_and_magic_link(isolated_env):
         )
         assert ok_setup.status_code == 303 and "/?ok=" in ok_setup.headers["location"]
 
+        from caspv_sdeleni.config import load_config
+        from caspv_sdeleni.workflow import load_recipients_csv
+
+        assert load_config(p).editorial.chairman_email == "spravce@example.org"
+        assert load_recipients_csv(p)["chairman"][0]["email"] == "spravce@example.org"
+
         # Přihlašovací e-mail se zobrazuje v odhlašovacím tlačítku
         nast = client.get("/nastaveni")
         assert nast.status_code == 200
         assert "spravce@example.org" in nast.text
         csrf = _extract_csrf(nast.text)
+
+        # Pozdější změna příjemce 1. vlny v Nastavení propíše i výchozí řádek v adresáři
+        upd_p1 = client.post(
+            "/nastaveni",
+            data={
+                "csrf_token": csrf,
+                "greeting": "Pohyb je život!",
+                "signature_name": "Václav Šercl",
+                "signature_role": "předseda ČASPV",
+                "chairman_email": "kontrolor@example.org",
+                "from_address": "sdeleni@example.caspv.cz",
+                "llm_provider": "gemini",
+                "llm_model": "gemini-2.5-pro",
+                "monthly_budget_usd": "15",
+                "mail_backend": "local_only",
+            },
+            follow_redirects=False,
+        )
+        assert upd_p1.status_code == 303 and "ok=" in upd_p1.headers["location"]
+        assert load_config(p).editorial.chairman_email == "kontrolor@example.org"
+        assert load_recipients_csv(p)["chairman"][0]["email"] == "kontrolor@example.org"
 
         # 4. Změna vlastního hesla a ochrana proti deaktivaci posledního správce
         ch_pw = client.post(

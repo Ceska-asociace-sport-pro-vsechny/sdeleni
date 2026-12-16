@@ -13,7 +13,7 @@ editorial:
   greeting: "Pohyb je život!"
   signature_name: "Václav Šercl"
   signature_role: "předseda ČASPV"
-  chairman_email: "predseda@example.caspv.cz"
+  chairman_email: "spravce@example.caspv.cz"
   from_address: "sdeleni@example.caspv.cz"
   approval_keywords:
     - "schvaluji"

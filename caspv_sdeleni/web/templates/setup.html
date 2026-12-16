@@ -66,21 +66,18 @@
     </div>
 
     <hr />
-    <h3>Krok 3: Pošta a rozesílka</h3>
-    <div class="grid-2">
-      <div class="form-row">
-        <label for="mail_backend">Režim pošty</label>
-        <select id="mail_backend" name="mail_backend" class="form-control">
-          <option value="local_only" selected>Zkušební režim na disk (bez odesílání)</option>
-          <option value="smtp_imap">Vlastní schránka SMTP + IMAP</option>
-          <option value="http_relay">HTTP API (Brevo / Resend)</option>
-        </select>
-      </div>
-      <div class="form-row">
-        <label for="chairman_email">E-mail předsedy (Fáze 1)</label>
-        <input id="chairman_email" type="email" name="chairman_email" class="form-control" value="{{ cfg.editorial.chairman_email }}" required />
-      </div>
+    <h3>Krok 3: Pošta a první vlna ke kontrole</h3>
+    <div class="form-row">
+      <label for="mail_backend">Režim pošty</label>
+      <select id="mail_backend" name="mail_backend" class="form-control">
+        <option value="local_only" selected>Zkušební režim na disk (bez odesílání)</option>
+        <option value="smtp_imap">Vlastní schránka SMTP + IMAP</option>
+        <option value="http_relay">HTTP API (Brevo / Resend)</option>
+      </select>
     </div>
+    <p style="font-size:0.9rem;color:var(--muted);margin-top:6px;">
+      První verze e-mailu (1. vlna ke kontrole návrhu) se automaticky nastaví na váš <strong>e-mail správce</strong>. Kdykoli později ji můžete změnit v <strong>Nastavení</strong> nebo v <strong>Adresáři</strong>.
+    </p>
 
     <hr />
     <h3>Krok 4: Podpis a spolkový pozdrav</h3>

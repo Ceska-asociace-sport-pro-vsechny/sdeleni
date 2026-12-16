@@ -27,7 +27,7 @@ Vítejte v webovém **Redakčním studiu Sdělení ČASPV**. Vše ovládáte jed
 V záložce **Rozesílka** vidíte stav kontrol před odesláním:
 1. **Odeslat testovací e-mail:** Nejprve pošlete náhled sobě na kontrolu. Dokud neodešlete test aktuální verze, ostrá rozesílka je zamčená.
 2. **Schválit aktuální revizi:** Tím potvrdíte text ke zveřejnění. *(Pozor: kdykoli poté text znovu upravíte, schválení se pro jistotu samo zruší.)*
-3. **Odeslání po fázích:** Můžete odeslat nejprve **Fázi 1 (Předseda)**, poté **Fázi 2 (VV a sekretariát)** a nakonec po vypsání kódu vydání spustit **Ostrou rozesílku všem**.
+3. **Odeslání po fázích:** První verze návrhu (**Fáze 1 – 1. vlna**) se po prvním nastavení posílá automaticky na e-mail správce (kdykoli to můžete změnit v **Nastavení** nebo **Adresáři** na předsedu či jiného kontrolora). Následuje **Fáze 2 (VV a sekretariát)** a nakonec po vypsání kódu vydání spustíte **Ostrou rozesílku všem**.
    *(V automatickém režimu plánovač vše sám posouvá v 1. týdnu v měsíci od pondělí do středy v 06:15.)*
 
 ## 5. Správa adresáře a přenos na jiný počítač

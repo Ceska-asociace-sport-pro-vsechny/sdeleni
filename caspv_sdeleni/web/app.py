@@ -245,7 +245,7 @@ def setup_submit(
     llm_model: str = Form("gemini-2.5-pro"),
     llm_api_key: str = Form(""),
     mail_backend: str = Form("local_only"),
-    chairman_email: str = Form(...),
+    chairman_email: str = Form(""),
     greeting: str = Form(...),
     signature_name: str = Form(...),
     signature_role: str = Form(...),
@@ -264,15 +264,17 @@ def setup_submit(
     if pw_err:
         return _redirect(back_url, err=pw_err)
 
+    phase1_email = chairman_email.strip().lower() or admin_email.strip().lower()
     cfg = load_config(p)
     cfg.llm.provider = llm_provider.strip().lower()
     cfg.llm.model = llm_model.strip() or cfg.llm.model
     cfg.mail.backend = mail_backend.strip().lower()
-    cfg.editorial.chairman_email = chairman_email.strip().lower()
+    cfg.editorial.chairman_email = phase1_email
     cfg.editorial.greeting = greeting.strip()
     cfg.editorial.signature_name = signature_name.strip()
     cfg.editorial.signature_role = signature_role.strip()
     save_config(cfg, p)
+    _sync_phase1_recipient_csv(p, phase1_email, display_name=display_name.strip())
     if llm_api_key.strip():
         save_secrets({"llm_api_key": llm_api_key.strip()}, p)
 
@@ -777,6 +779,7 @@ def rozesilka_page(request: Request, issue: str):
     recs = load_recipients_csv(p)
     counts = {k: len(v) for k, v in recs.items() if k != "all_rows"}
     sample = [r["email"] for r in recs["broadcast_all"][:4]]
+    phase1_recipients = [r["email"] for r in recs["chairman"]] or [cfg.editorial.chairman_email]
     return _render(
         request,
         "rozesilka.html",
@@ -789,6 +792,7 @@ def rozesilka_page(request: Request, issue: str):
             "manifest": manifest,
             "kill_errors": kill_errors,
             "counts": counts,
+            "phase1_recipients": phase1_recipients,
             "sample_recipients": sample,
             "approved_ok": bool(row.get("approved_sha256") and row.get("approved_sha256") == row["current_sha256"]),
             "test_sent_ok": bool(row.get("test_sent_sha256") and row.get("test_sent_sha256") == row["current_sha256"]),
@@ -851,6 +855,47 @@ def _write_recipients_csv(rows: list[dict[str, str]], csv_path: Path) -> None:
         writer.writeheader()
         for r in rows:
             writer.writerow({k: r.get(k, "") for k in ("email", "jmeno", "role", "faze", "stav", "poznamka")})
+
+
+def _sync_phase1_recipient_csv(
+    paths: Any,
+    new_email: str,
+    display_name: str = "",
+    old_email: str | None = None,
+) -> None:
+    """Udržuje výchozího příjemce 1. vlny (`chairman` v CSV) sladěného s e-mailem ze setupu / nastavení."""
+    clean_new = new_email.strip().lower()
+    if not clean_new:
+        return
+    recs = load_recipients_csv(paths)
+    rows = recs["all_rows"]
+    active_p1 = [r for r in rows if r.get("faze") == "chairman" and r.get("stav") == "aktivni"]
+    placeholders = {"spravce@example.caspv.cz", "predseda@example.caspv.cz"}
+    if old_email:
+        placeholders.add(old_email.strip().lower())
+
+    if len(active_p1) == 1 and (old_email is None or active_p1[0].get("email", "").lower() in placeholders):
+        idx = int(active_p1[0]["row_id"])
+        rows[idx]["email"] = clean_new
+        if old_email is None:
+            rows[idx]["jmeno"] = display_name or clean_new
+            rows[idx]["role"] = "Správce / 1. vlna"
+            rows[idx]["poznamka"] = "Fáze 1 - první kontrola návrhu"
+    elif not active_p1 and old_email is None:
+        rows.insert(
+            0,
+            {
+                "email": clean_new,
+                "jmeno": display_name or clean_new,
+                "role": "Správce / 1. vlna",
+                "faze": "chairman",
+                "stav": "aktivni",
+                "poznamka": "Fáze 1 - první kontrola návrhu",
+            },
+        )
+    else:
+        return
+    _write_recipients_csv(rows, paths.config_dir / "adresy_rozesilky.csv")
 
 
 @app.get("/adresy", response_class=HTMLResponse)
@@ -1079,6 +1124,7 @@ def settings_save(
     verify_csrf(request, user, csrf_token)
     p = get_paths()
     cfg = load_config(p)
+    old_phase1 = cfg.editorial.chairman_email
     cfg.editorial.greeting = greeting.strip()
     cfg.editorial.signature_name = signature_name.strip()
     cfg.editorial.signature_role = signature_role.strip()
@@ -1094,6 +1140,8 @@ def settings_save(
     cfg.mail.imap_host = imap_host.strip()
     cfg.mail.imap_user = imap_user.strip()
     save_config(cfg, p)
+    if cfg.editorial.chairman_email != (old_phase1 or "").strip().lower():
+        _sync_phase1_recipient_csv(p, cfg.editorial.chairman_email, old_email=old_phase1)
 
     sec_updates: dict[str, str] = {}
     if llm_api_key.strip():
