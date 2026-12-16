@@ -23,6 +23,13 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         cfg_dir,
         ignore=shutil.ignore_patterns(".master.key", "secrets.enc", "adresy_rozesilky.csv", "*.bak"),
     )
+    # Unit testy běží bezpečně offline v local_only režimu, přestože výchozí produkční config používá smtp_imap
+    cfg_yaml = cfg_dir / "config.yaml"
+    if cfg_yaml.exists():
+        cfg_yaml.write_text(
+            cfg_yaml.read_text(encoding="utf-8").replace('backend: "smtp_imap"', 'backend: "local_only"'),
+            encoding="utf-8",
+        )
     shutil.copytree(STUDIO_ROOT / "assets", assets_dir)
     (data_dir / "podklady").mkdir(parents=True, exist_ok=True)
     (data_dir / "vydani").mkdir(parents=True, exist_ok=True)

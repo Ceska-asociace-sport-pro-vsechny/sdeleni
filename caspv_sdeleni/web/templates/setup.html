@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="card" style="max-width:760px;margin:20px auto;">
+<div class="card" style="max-width:780px;margin:20px auto;">
   <h1>První spuštění – Průvodce nastavením Sdělení ČASPV</h1>
   <p>Tento průvodce nastaví vaše redakční studio uvnitř kontejneru. Po uložení můžete kdykoli vše změnit v sekci <strong>Nastavení</strong>.</p>
 
@@ -43,39 +43,68 @@
     </div>
 
     <hr />
-    <h3>Krok 2: AI model (volitelně lze doplnit i později)</h3>
+    <h3>Krok 2: AI model (volitelně lze doplnit klíč i později)</h3>
+    <script id="llm-catalog-json" type="application/json">{{ llm_catalog_json|safe }}</script>
     <div class="grid-3">
       <div class="form-row">
         <label for="llm_provider">Poskytovatel AI</label>
         <select id="llm_provider" name="llm_provider" class="form-control">
-          <option value="gemini" selected>Google Gemini API</option>
-          <option value="openai">OpenAI API</option>
-          <option value="anthropic">Anthropic Claude API</option>
-          <option value="openrouter">OpenRouter</option>
-          <option value="ollama">Ollama (lokální)</option>
+          <option value="gemini" {% if cfg.llm.provider == 'gemini' %}selected{% endif %}>Google Gemini</option>
+          <option value="openai" {% if cfg.llm.provider == 'openai' %}selected{% endif %}>OpenAI</option>
+          <option value="anthropic" {% if cfg.llm.provider == 'anthropic' %}selected{% endif %}>Anthropic (Claude)</option>
         </select>
       </div>
       <div class="form-row">
-        <label for="llm_model">Model</label>
-        <input id="llm_model" name="llm_model" class="form-control" value="{{ cfg.llm.model }}" />
+        <label for="llm_model">Aktuální model</label>
+        <select id="llm_model" name="llm_model" class="form-control" data-current-model="{{ cfg.llm.model }}"></select>
       </div>
       <div class="form-row">
         <label for="llm_api_key">API klíč (zašifruje se v secrets.enc)</label>
-        <input id="llm_api_key" type="password" name="llm_api_key" class="form-control" placeholder="Můžete nechat prázdné pro test" />
+        <div style="display:flex;gap:6px;align-items:center;">
+          <input id="llm_api_key" type="password" name="llm_api_key" class="form-control" style="flex:1;" placeholder="Můžete nechat prázdné a doplnit později" />
+          <button type="button" class="btn btn-sm" onclick="refreshLiveLlmModels(this)" title="Ověří a načte nejnovější modely přímo z API">Z API</button>
+        </div>
       </div>
     </div>
+    <p id="llm-models-note" style="font-size:0.84rem;color:var(--muted);margin-top:-4px;">Po změně poskytovatele se ihned načte aktuální nabídka modelů.</p>
 
     <hr />
-    <h3>Krok 3: Pošta a první vlna ke kontrole</h3>
+    <h3>Krok 3: Pošta pro rozesílku a příjem podkladů</h3>
+    <script id="mail-presets-json" type="application/json">{{ mail_presets_json|safe }}</script>
     <div class="form-row">
       <label for="mail_backend">Režim pošty</label>
       <select id="mail_backend" name="mail_backend" class="form-control">
-        <option value="local_only" selected>Zkušební režim na disk (bez odesílání)</option>
-        <option value="smtp_imap">Vlastní schránka SMTP + IMAP</option>
-        <option value="http_relay">HTTP API (Brevo / Resend)</option>
+        <option value="smtp_imap" {% if cfg.mail.backend == 'smtp_imap' %}selected{% endif %}>Vlastní schránka (SMTP + IMAP)</option>
+        <option value="google" {% if cfg.mail.backend == 'google' %}selected{% endif %}>Google (Gmail / Google Workspace)</option>
+        <option value="microsoft" {% if cfg.mail.backend == 'microsoft' %}selected{% endif %}>Microsoft (Outlook / Microsoft 365)</option>
       </select>
     </div>
-    <p style="font-size:0.9rem;color:var(--muted);margin-top:6px;">
+
+    <div id="mail-provider-hint" class="alert alert-ok" style="display:none;font-size:0.88rem;"></div>
+
+    <div class="grid-2">
+      <div class="form-row">
+        <label for="mail_user">E-mail / uživatel poštovní schránky (volitelně později v Nastavení)</label>
+        <input id="mail_user" name="mail_user" class="form-control" value="{{ cfg.mail.smtp_user }}" placeholder="rozesilka@organizace.cz" />
+      </div>
+      <div class="form-row">
+        <label id="mail_password_label" for="mail_password">Heslo ke schránce</label>
+        <input id="mail_password" type="password" name="mail_password" class="form-control" placeholder="Můžete doplnit až v Nastavení" />
+      </div>
+    </div>
+
+    <div id="mail-custom-servers">
+      <div class="grid-2">
+        <div class="form-row"><label for="mail_smtp_host">SMTP server (odesílání)</label><input id="mail_smtp_host" name="smtp_host" class="form-control" value="{{ cfg.mail.smtp_host }}" placeholder="smtp.vas-server.cz" /></div>
+        <div class="form-row"><label for="mail_smtp_port">SMTP port</label><input id="mail_smtp_port" type="number" name="smtp_port" class="form-control" value="{{ cfg.mail.smtp_port or 587 }}" /></div>
+      </div>
+      <div class="grid-2">
+        <div class="form-row"><label for="mail_imap_host">IMAP server (příjem podkladů a odpovědí)</label><input id="mail_imap_host" name="imap_host" class="form-control" value="{{ cfg.mail.imap_host }}" placeholder="imap.vas-server.cz" /></div>
+        <div class="form-row"><label for="mail_imap_port">IMAP port</label><input id="mail_imap_port" type="number" name="imap_port" class="form-control" value="{{ cfg.mail.imap_port or 993 }}" /></div>
+      </div>
+    </div>
+
+    <p style="font-size:0.88rem;color:var(--muted);margin-top:6px;">
       První verze e-mailu (1. vlna ke kontrole návrhu) se automaticky nastaví na váš <strong>e-mail správce</strong>. Kdykoli později ji můžete změnit v <strong>Nastavení</strong> nebo v <strong>Adresáři</strong>.
     </p>
 

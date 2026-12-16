@@ -20,8 +20,8 @@ Vygeneruj unikátní šifrovací a session klíče (např. přes `openssl rand -
 
 Zeptej se uživatele (číslovaně a přehledně) na tyto volitelné údaje:
 1. **Režim vystavení:** lokální (`http://localhost:8080`), veřejná doména s automatickým HTTPS (`Caddy`), nebo `Cloudflare Tunnel`?
-2. **AI API klíč:** jakého poskytovatele použít (`gemini`, `openai`, `anthropic`, `openrouter`, `ollama`) a jaký klíč? *(Lze vynechat a zadat až v prohlížeči přes `/setup`.)*
-3. **Pošta:** zkušební režim na disk (`local_only`), vlastní schránka (`smtp_imap`), nebo HTTP relay (`brevo`/`resend`)? *(Lze nastavit až v `/setup`.)*
+2. **AI API klíč:** jakého poskytovatele použít (`gemini`, `openai` nebo `anthropic`) a jaký klíč? *(Lze vynechat a vybrat aktuální model až v prohlížeči přes `/setup`.)*
+3. **Pošta:** vlastní schránka (`smtp_imap`), Google (`google` – Gmail/Google Workspace), nebo Microsoft (`microsoft` – Outlook/Microsoft 365)? *(Lze nastavit až v `/setup`.)*
 
 ## Krok 3: Sestavení a spuštění vše-v-jednom kontejneru
 - Lokálně / za vlastní reverzní proxy:

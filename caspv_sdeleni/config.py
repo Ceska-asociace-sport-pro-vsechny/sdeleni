@@ -87,14 +87,14 @@ class PdfConfig(BaseModel):
 
 class LlmConfig(BaseModel):
     provider: str = "gemini"
-    model: str = "gemini-2.5-pro"
+    model: str = "gemini-4-hydrogen"
     base_url: str = ""
     timeout_sec: int = 180
     monthly_budget_usd: int = 15
 
 
 class MailConfig(BaseModel):
-    backend: str = "local_only"
+    backend: str = "smtp_imap"
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_use_tls: bool = True

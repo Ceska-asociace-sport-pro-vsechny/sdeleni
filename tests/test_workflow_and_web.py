@@ -208,6 +208,7 @@ def test_nist_onboarding_email_login_invites_and_magic_link(isolated_env):
                 "display_name": "Hlavní Správce",
                 "admin_email": "spravce@example.org",
                 "password": "sokol-beh-hora-louka-42",
+                "mail_backend": "local_only",
                 "greeting": "Pohyb je život!",
                 "signature_name": "Václav Šercl",
                 "signature_role": "předseda ČASPV",
@@ -239,7 +240,7 @@ def test_nist_onboarding_email_login_invites_and_magic_link(isolated_env):
                 "chairman_email": "kontrolor@example.org",
                 "from_address": "sdeleni@example.caspv.cz",
                 "llm_provider": "gemini",
-                "llm_model": "gemini-2.5-pro",
+                "llm_model": "gemini-4-hydrogen",
                 "monthly_budget_usd": "15",
                 "mail_backend": "local_only",
             },
@@ -345,3 +346,52 @@ def test_nist_onboarding_email_login_invites_and_magic_link(isolated_env):
 
         reused_mag = client.post("/prihlaseni-odkazem", data={"token": magic_tok}, follow_redirects=False)
         assert reused_mag.status_code == 303 and "err=" in reused_mag.headers["location"]
+
+
+def test_ai_catalog_and_mail_presets(isolated_env):
+    from caspv_sdeleni.config import AppConfig
+    from caspv_sdeleni.llm import LLM_PROVIDER_CATALOG
+    from caspv_sdeleni.mail import SmtpImapMailAdapter, build_mail_adapter
+
+    assert set(LLM_PROVIDER_CATALOG.keys()) == {"gemini", "openai", "anthropic"}
+    gem_ids = [m["id"] for m in LLM_PROVIDER_CATALOG["gemini"]]
+    oai_ids = [m["id"] for m in LLM_PROVIDER_CATALOG["openai"]]
+    ant_ids = [m["id"] for m in LLM_PROVIDER_CATALOG["anthropic"]]
+    assert gem_ids[0] == "gemini-4-hydrogen" and "gemini-2.5-pro" not in gem_ids
+    assert oai_ids[0] == "gpt-6.2-sol"
+    assert ant_ids[0] == "claude-sonnet-5-5"
+
+    g_cfg = AppConfig()
+    g_cfg.mail.backend = "google"
+    g_cfg.mail.smtp_user = "spolek@gmail.com"
+    g_adapter = build_mail_adapter(cfg=g_cfg, paths=get_paths())
+    assert isinstance(g_adapter, SmtpImapMailAdapter)
+    assert g_adapter.cfg.mail.smtp_host == "smtp.gmail.com"
+    assert g_adapter.cfg.mail.smtp_port == 587
+    assert g_adapter.cfg.mail.imap_host == "imap.gmail.com"
+    assert g_adapter.cfg.mail.imap_port == 993
+
+    m_cfg = AppConfig()
+    m_cfg.mail.backend = "microsoft"
+    m_cfg.mail.smtp_user = "spolek@outlook.cz"
+    m_adapter = build_mail_adapter(cfg=m_cfg, paths=get_paths())
+    assert isinstance(m_adapter, SmtpImapMailAdapter)
+    assert m_adapter.cfg.mail.smtp_host == "smtp.office365.com"
+    assert m_adapter.cfg.mail.imap_host == "outlook.office365.com"
+
+    with TestClient(app) as client:
+        s_html = client.get("/setup").text
+        for prov in ("gemini", "openai", "anthropic"):
+            assert f'value="{prov}"' in s_html
+        assert "openrouter" not in s_html and "ollama" not in s_html
+        for m_opt in ("smtp_imap", "google", "microsoft"):
+            assert f'value="{m_opt}"' in s_html
+        assert "http_relay" not in s_html
+        assert "llm-catalog-json" in s_html
+
+        m_oai = client.post("/api/llm/models", data={"provider": "openai"})
+        assert m_oai.status_code == 200
+        assert any(m["id"] == "gpt-6.2-sol" for m in m_oai.json()["models"])
+        m_ant = client.post("/api/llm/models", data={"provider": "anthropic"})
+        assert m_ant.status_code == 200
+        assert any(m["id"] == "claude-sonnet-5-5" for m in m_ant.json()["models"])

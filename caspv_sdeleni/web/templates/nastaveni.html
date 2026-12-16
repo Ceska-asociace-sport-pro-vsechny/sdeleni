@@ -17,41 +17,57 @@
       <div class="form-row"><label>Odesílací adresa (From)</label><input type="email" name="from_address" class="form-control" value="{{ cfg.editorial.from_address }}" required /></div>
 
       <h3>AI poskytovatel a rozpočet</h3>
+      <script id="llm-catalog-json" type="application/json">{{ llm_catalog_json|safe }}</script>
       <div class="grid-3">
         <div class="form-row">
-          <label>Poskytovatel</label>
-          <select name="llm_provider" class="form-control">
-            {% for p in ['gemini','openai','anthropic','openrouter','ollama'] %}
-            <option value="{{ p }}" {% if cfg.llm.provider == p %}selected{% endif %}>{{ p }}</option>
-            {% endfor %}
+          <label for="llm_provider">Poskytovatel</label>
+          <select id="llm_provider" name="llm_provider" class="form-control">
+            <option value="gemini" {% if cfg.llm.provider == 'gemini' %}selected{% endif %}>Google Gemini</option>
+            <option value="openai" {% if cfg.llm.provider == 'openai' %}selected{% endif %}>OpenAI</option>
+            <option value="anthropic" {% if cfg.llm.provider == 'anthropic' %}selected{% endif %}>Anthropic (Claude)</option>
           </select>
         </div>
-        <div class="form-row"><label>Model</label><input name="llm_model" class="form-control" value="{{ cfg.llm.model }}" /></div>
+        <div class="form-row">
+          <label for="llm_model">Aktuální model</label>
+          <select id="llm_model" name="llm_model" class="form-control" data-current-model="{{ cfg.llm.model }}"></select>
+        </div>
         <div class="form-row"><label>Měsíční limit (USD)</label><input type="number" name="monthly_budget_usd" class="form-control" value="{{ cfg.llm.monthly_budget_usd }}" /></div>
       </div>
-      <div class="form-row"><label>Nový LLM API klíč (nechte prázdné pro zachování stávajícího)</label><input type="password" name="llm_api_key" class="form-control" /></div>
-
-      <h3>Pošta a Boldem</h3>
-      <div class="grid-2">
-        <div class="form-row">
-          <label>Poštovní adaptér</label>
-          <select name="mail_backend" class="form-control">
-            {% for b in ['local_only','smtp_imap','http_relay','mcp_gateway'] %}
-            <option value="{{ b }}" {% if cfg.mail.backend == b %}selected{% endif %}>{{ b }}</option>
-            {% endfor %}
-          </select>
+      <div class="form-row">
+        <label for="llm_api_key">Nový LLM API klíč (nechte prázdné pro zachování stávajícího)</label>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input id="llm_api_key" type="password" name="llm_api_key" class="form-control" style="flex:1;" />
+          <button type="button" class="btn btn-sm" onclick="refreshLiveLlmModels(this)">Načíst živé modely z API</button>
         </div>
-        <div class="form-row"><label>SMTP Host</label><input name="smtp_host" class="form-control" value="{{ cfg.mail.smtp_host }}" /></div>
       </div>
-      <div class="grid-3">
-        <div class="form-row"><label>SMTP Port</label><input type="number" name="smtp_port" class="form-control" value="{{ cfg.mail.smtp_port }}" /></div>
-        <div class="form-row"><label>SMTP Uživatel</label><input name="smtp_user" class="form-control" value="{{ cfg.mail.smtp_user }}" /></div>
-        <div class="form-row"><label>SMTP Heslo (prázdné = beze změny)</label><input type="password" name="smtp_password" class="form-control" /></div>
+      <p id="llm-models-note" style="font-size:0.84rem;color:var(--muted);margin-top:-4px;">Po změně poskytovatele se ihned zobrazí jeho aktuální modely.</p>
+
+      <h3>Pošta (IMAP / Google / Microsoft)</h3>
+      <script id="mail-presets-json" type="application/json">{{ mail_presets_json|safe }}</script>
+      <div class="form-row">
+        <label for="mail_backend">Režim pošty</label>
+        <select id="mail_backend" name="mail_backend" class="form-control">
+          <option value="smtp_imap" {% if cfg.mail.backend == 'smtp_imap' %}selected{% endif %}>Vlastní schránka (SMTP + IMAP)</option>
+          <option value="google" {% if cfg.mail.backend == 'google' %}selected{% endif %}>Google (Gmail / Google Workspace)</option>
+          <option value="microsoft" {% if cfg.mail.backend == 'microsoft' %}selected{% endif %}>Microsoft (Outlook / Microsoft 365)</option>
+        </select>
       </div>
-      <div class="grid-3">
-        <div class="form-row"><label>IMAP Host</label><input name="imap_host" class="form-control" value="{{ cfg.mail.imap_host }}" /></div>
-        <div class="form-row"><label>IMAP Uživatel</label><input name="imap_user" class="form-control" value="{{ cfg.mail.imap_user }}" /></div>
-        <div class="form-row"><label>IMAP Heslo</label><input type="password" name="imap_password" class="form-control" /></div>
+      <div id="mail-provider-hint" class="alert alert-ok" style="display:none;font-size:0.88rem;"></div>
+
+      <div class="grid-2">
+        <div class="form-row"><label>E-mail / uživatel schránky (SMTP)</label><input name="smtp_user" class="form-control" value="{{ cfg.mail.smtp_user }}" /></div>
+        <div class="form-row"><label id="mail_password_label">Heslo ke schránce (prázdné = beze změny)</label><input type="password" name="smtp_password" class="form-control" /></div>
+      </div>
+      <div id="mail-custom-servers">
+        <div class="grid-2">
+          <div class="form-row"><label for="mail_smtp_host">SMTP Host</label><input id="mail_smtp_host" name="smtp_host" class="form-control" value="{{ cfg.mail.smtp_host }}" /></div>
+          <div class="form-row"><label for="mail_smtp_port">SMTP Port</label><input id="mail_smtp_port" type="number" name="smtp_port" class="form-control" value="{{ cfg.mail.smtp_port }}" /></div>
+        </div>
+        <div class="grid-3">
+          <div class="form-row"><label for="mail_imap_host">IMAP Host</label><input id="mail_imap_host" name="imap_host" class="form-control" value="{{ cfg.mail.imap_host }}" /></div>
+          <div class="form-row"><label for="mail_imap_user">IMAP Uživatel (prázdné = stejný jako SMTP)</label><input id="mail_imap_user" name="imap_user" class="form-control" value="{{ cfg.mail.imap_user }}" /></div>
+          <div class="form-row"><label>IMAP Heslo (prázdné = stejné / beze změny)</label><input type="password" name="imap_password" class="form-control" /></div>
+        </div>
       </div>
       <button type="submit" class="btn btn-primary">Uložit nastavení</button>
     </form>

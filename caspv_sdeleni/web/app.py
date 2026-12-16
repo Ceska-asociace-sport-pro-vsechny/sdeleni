@@ -75,8 +75,8 @@ from caspv_sdeleni.db import (
 )
 from caspv_sdeleni.doctor import run_doctor
 from caspv_sdeleni.harvester import harvest_local_podklady, harvest_web_sources
-from caspv_sdeleni.llm import LLMClient, build_word_diff_html
-from caspv_sdeleni.mail import OutboundEmail, build_mail_adapter
+from caspv_sdeleni.llm import LLM_PROVIDER_CATALOG, LLMClient, build_word_diff_html, fetch_live_provider_models
+from caspv_sdeleni.mail import MAIL_PROVIDER_PRESETS, OutboundEmail, build_mail_adapter
 from caspv_sdeleni.paths import ensure_runtime_dirs, get_paths
 from caspv_sdeleni.publisher import publish_issue
 from caspv_sdeleni.typography import format_issue_label, get_prague_tz
@@ -228,9 +228,35 @@ def setup_page(request: Request, token: str = ""):
             "requires_token": req_tok,
             "prefilled_token": token.strip() if prefilled_ok else "",
             "prefilled_token_ok": prefilled_ok,
+            "llm_catalog_json": json.dumps(LLM_PROVIDER_CATALOG, ensure_ascii=False),
+            "mail_presets_json": json.dumps(MAIL_PROVIDER_PRESETS, ensure_ascii=False),
         },
     )
     return _no_leak_headers(resp)
+
+
+@app.post("/api/llm/models")
+def api_llm_models(
+    request: Request,
+    provider: str = Form("gemini"),
+    api_key: str = Form(""),
+    csrf_token: str = Form(""),
+):
+    """Vrátí aktuální (nebo živě stažený) seznam modelů pro vybraného AI poskytovatele."""
+    p = get_paths()
+    if is_initialized(p):
+        user = require_user(request)
+        verify_csrf(request, user, csrf_token)
+    clean_prov = provider.strip().lower()
+    if clean_prov not in LLM_PROVIDER_CATALOG:
+        clean_prov = "gemini"
+    key = api_key.strip()
+    if not key:
+        try:
+            key = load_secrets(p).get("llm_api_key", "")
+        except Exception:
+            key = ""
+    return JSONResponse(fetch_live_provider_models(clean_prov, key))
 
 
 @app.post("/setup")
@@ -242,9 +268,15 @@ def setup_submit(
     admin_email: str = Form(...),
     password: str = Form(...),
     llm_provider: str = Form("gemini"),
-    llm_model: str = Form("gemini-2.5-pro"),
+    llm_model: str = Form("gemini-4-hydrogen"),
     llm_api_key: str = Form(""),
-    mail_backend: str = Form("local_only"),
+    mail_backend: str = Form("smtp_imap"),
+    mail_user: str = Form(""),
+    mail_password: str = Form(""),
+    smtp_host: str = Form(""),
+    smtp_port: int = Form(587),
+    imap_host: str = Form(""),
+    imap_port: int = Form(993),
     chairman_email: str = Form(""),
     greeting: str = Form(...),
     signature_name: str = Form(...),
@@ -265,18 +297,45 @@ def setup_submit(
         return _redirect(back_url, err=pw_err)
 
     phase1_email = chairman_email.strip().lower() or admin_email.strip().lower()
+    clean_backend = mail_backend.strip().lower()
+    if clean_backend not in ("smtp_imap", "google", "microsoft", "local_only"):
+        clean_backend = "smtp_imap"
+    preset = MAIL_PROVIDER_PRESETS.get(clean_backend, {})
+    eff_smtp_host = str(preset["smtp_host"]) if clean_backend in ("google", "microsoft") else smtp_host.strip()
+    eff_smtp_port = int(preset.get("smtp_port", smtp_port)) if clean_backend in ("google", "microsoft") else int(smtp_port or 587)
+    eff_imap_host = str(preset["imap_host"]) if clean_backend in ("google", "microsoft") else imap_host.strip()
+    eff_imap_port = int(preset.get("imap_port", imap_port)) if clean_backend in ("google", "microsoft") else int(imap_port or 993)
+    eff_mail_user = mail_user.strip()
+
     cfg = load_config(p)
     cfg.llm.provider = llm_provider.strip().lower()
-    cfg.llm.model = llm_model.strip() or cfg.llm.model
-    cfg.mail.backend = mail_backend.strip().lower()
+    if cfg.llm.provider not in LLM_PROVIDER_CATALOG:
+        cfg.llm.provider = "gemini"
+    cfg.llm.model = llm_model.strip() or LLM_PROVIDER_CATALOG[cfg.llm.provider][0]["id"]
+    cfg.mail.backend = clean_backend
+    cfg.mail.smtp_host = eff_smtp_host
+    cfg.mail.smtp_port = eff_smtp_port
+    cfg.mail.smtp_user = eff_mail_user
+    cfg.mail.imap_host = eff_imap_host
+    cfg.mail.imap_port = eff_imap_port
+    cfg.mail.imap_user = eff_mail_user
     cfg.editorial.chairman_email = phase1_email
+    if eff_mail_user and "@" in eff_mail_user:
+        cfg.editorial.from_address = eff_mail_user.lower()
     cfg.editorial.greeting = greeting.strip()
     cfg.editorial.signature_name = signature_name.strip()
     cfg.editorial.signature_role = signature_role.strip()
     save_config(cfg, p)
     _sync_phase1_recipient_csv(p, phase1_email, display_name=display_name.strip())
+
+    sec_updates: dict[str, str] = {}
     if llm_api_key.strip():
-        save_secrets({"llm_api_key": llm_api_key.strip()}, p)
+        sec_updates["llm_api_key"] = llm_api_key.strip()
+    if mail_password.strip():
+        sec_updates["smtp_password"] = mail_password.strip()
+        sec_updates["imap_password"] = mail_password.strip()
+    if sec_updates:
+        save_secrets(sec_updates, p)
 
     try:
         user = create_initial_admin(admin_email, display_name, password, username=username, paths=p)
@@ -984,6 +1043,8 @@ def settings_page(request: Request):
             "sources_yaml": src_yaml,
             "sources_count": len(src_cfg.sources),
             "users_list": users_list,
+            "llm_catalog_json": json.dumps(LLM_PROVIDER_CATALOG, ensure_ascii=False),
+            "mail_presets_json": json.dumps(MAIL_PROVIDER_PRESETS, ensure_ascii=False),
         },
     )
 
@@ -1131,14 +1192,26 @@ def settings_save(
     cfg.editorial.chairman_email = chairman_email.strip().lower()
     cfg.editorial.from_address = from_address.strip().lower()
     cfg.llm.provider = llm_provider.strip().lower()
-    cfg.llm.model = llm_model.strip()
+    if cfg.llm.provider not in LLM_PROVIDER_CATALOG:
+        cfg.llm.provider = "gemini"
+    cfg.llm.model = llm_model.strip() or LLM_PROVIDER_CATALOG[cfg.llm.provider][0]["id"]
     cfg.llm.monthly_budget_usd = int(monthly_budget_usd)
-    cfg.mail.backend = mail_backend.strip().lower()
-    cfg.mail.smtp_host = smtp_host.strip()
-    cfg.mail.smtp_port = int(smtp_port)
+    clean_backend = mail_backend.strip().lower()
+    if clean_backend not in ("smtp_imap", "google", "microsoft", "local_only"):
+        clean_backend = "smtp_imap"
+    cfg.mail.backend = clean_backend
+    if clean_backend in ("google", "microsoft"):
+        preset = MAIL_PROVIDER_PRESETS[clean_backend]
+        cfg.mail.smtp_host = str(preset["smtp_host"])
+        cfg.mail.smtp_port = int(preset["smtp_port"])
+        cfg.mail.imap_host = str(preset["imap_host"])
+        cfg.mail.imap_port = int(preset["imap_port"])
+    else:
+        cfg.mail.smtp_host = smtp_host.strip()
+        cfg.mail.smtp_port = int(smtp_port or 587)
+        cfg.mail.imap_host = imap_host.strip()
     cfg.mail.smtp_user = smtp_user.strip()
-    cfg.mail.imap_host = imap_host.strip()
-    cfg.mail.imap_user = imap_user.strip()
+    cfg.mail.imap_user = imap_user.strip() or smtp_user.strip()
     save_config(cfg, p)
     if cfg.editorial.chairman_email != (old_phase1 or "").strip().lower():
         _sync_phase1_recipient_csv(p, cfg.editorial.chairman_email, old_email=old_phase1)

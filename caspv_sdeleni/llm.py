@@ -17,15 +17,105 @@ from caspv_sdeleni.paths import RuntimePaths, get_paths
 from caspv_sdeleni.typography import clean_bulletin_markdown, format_cs_date, format_issue_label
 
 
+LLM_PROVIDER_CATALOG: dict[str, list[dict[str, str]]] = {
+    "gemini": [
+        {"id": "gemini-4-hydrogen", "label": "Gemini 4 Hydrogen (doporučený – přesná fakta, i Free Tier)"},
+        {"id": "gemini-4-carbon", "label": "Gemini 4 Carbon (nejvyšší kvalita a komplexní ověřování)"},
+        {"id": "gemini-4-neon", "label": "Gemini 4 Neon (rychlý vlajkový model, 1M kontext)"},
+        {"id": "gemini-4-argon", "label": "Gemini 4 Argon (vyvážený výkon)"},
+        {"id": "gemini-3.8-flash", "label": "Gemini 3.8 Flash (rychlý s uvažováním, i Free Tier)"},
+        {"id": "gemini-3.6-flash", "label": "Gemini 3.6 Flash (úsporný Flash)"},
+        {"id": "gemini-3.5-flash-lite", "label": "Gemini 3.5 Flash-Lite (nejlevnější pro velké objemy)"},
+    ],
+    "openai": [
+        {"id": "gpt-6.2-sol", "label": "GPT-6.2 Sol (doporučený vyvážený model)"},
+        {"id": "gpt-6.3-astra", "label": "GPT-6.3 Astra (nejvyšší vlajkový model)"},
+        {"id": "gpt-6.1-terra", "label": "GPT-6.1 Terra (rychlý a úsporný)"},
+        {"id": "gpt-6-luna", "label": "GPT-6 Luna (nejrychlejší a nejlevnější)"},
+    ],
+    "anthropic": [
+        {"id": "claude-sonnet-5-5", "label": "Claude Sonnet 5.5 (doporučený – výborná čeština a rychlost)"},
+        {"id": "claude-opus-5-5", "label": "Claude Opus 5.5 (nejvyšší kvalita pro dlouhé podklady)"},
+        {"id": "claude-haiku-5-5", "label": "Claude Haiku 5.5 (nejrychlejší a nejlevnější)"},
+        {"id": "claude-fable-5-2", "label": "Claude Fable 5.2 (hluboké uvažování a dlouhé úlohy)"},
+    ],
+}
+
 MODEL_PRICING_PER_1M: dict[str, tuple[float, float]] = {
     # (input_usd_per_1m, output_usd_per_1m)
-    "gemini-2.5-pro": (1.25, 10.0),
-    "gemini-2.5-flash": (0.15, 0.60),
-    "gpt-4.1": (2.0, 8.0),
-    "gpt-4o": (2.5, 10.0),
-    "claude-sonnet-4-20250514": (3.0, 15.0),
-    "claude-3-7-sonnet-latest": (3.0, 15.0),
+    "gemini-4-hydrogen": (1.50, 7.50),
+    "gemini-4-carbon": (4.00, 20.00),
+    "gemini-4-neon": (3.00, 15.00),
+    "gemini-4-argon": (2.00, 10.00),
+    "gemini-3.8-flash": (0.75, 3.75),
+    "gemini-3.6-flash": (0.40, 2.00),
+    "gemini-3.5-flash-lite": (0.15, 0.75),
+    "gpt-6.3-astra": (5.00, 20.00),
+    "gpt-6.2-sol": (2.00, 8.00),
+    "gpt-6.1-terra": (0.80, 3.20),
+    "gpt-6-luna": (0.30, 1.20),
+    "claude-opus-5-5": (5.00, 25.00),
+    "claude-sonnet-5-5": (3.00, 15.00),
+    "claude-haiku-5-5": (1.00, 5.00),
+    "claude-fable-5-2": (6.00, 30.00),
 }
+
+
+def fetch_live_provider_models(provider: str, api_key: str = "") -> dict[str, Any]:
+    """Načte aktuální seznam modelů z API poskytovatele; bez klíče nebo při chybě vrátí vestavěný katalog."""
+    prov = (provider or "gemini").strip().lower()
+    fallback = list(LLM_PROVIDER_CATALOG.get(prov, LLM_PROVIDER_CATALOG["gemini"]))
+    key = (api_key or "").strip()
+    if not key:
+        return {"live": False, "provider": prov, "models": fallback, "note": "Bez API klíče zobrazen vestavěný aktuální katalog."}
+
+    known_labels = {m["id"]: m["label"] for m in fallback}
+    models: list[dict[str, str]] = []
+    try:
+        with httpx.Client(timeout=8.0) as client:
+            if prov == "gemini":
+                r = client.get(
+                    "https://generativelanguage.googleapis.com/v1beta/models",
+                    params={"pageSize": 100},
+                    headers={"x-goog-api-key": key},
+                )
+                r.raise_for_status()
+                for item in r.json().get("models") or []:
+                    methods = item.get("supportedGenerationMethods") or []
+                    if "generateContent" not in methods:
+                        continue
+                    mid = str(item.get("name") or "").removeprefix("models/")
+                    low = mid.lower()
+                    if any(x in low for x in ("embedding", "imagen", "veo", "tts", "audio", "robotics", "aqa")):
+                        continue
+                    dname = str(item.get("displayName") or mid)
+                    models.append({"id": mid, "label": known_labels.get(mid, f"{dname} ({mid})")})
+            elif prov == "openai":
+                r = client.get("https://api.openai.com/v1/models", headers={"Authorization": f"Bearer {key}"})
+                r.raise_for_status()
+                for item in sorted(r.json().get("data") or [], key=lambda x: str(x.get("id") or ""), reverse=True):
+                    mid = str(item.get("id") or "")
+                    low = mid.lower()
+                    if not (low.startswith("gpt-") or low.startswith("o")):
+                        continue
+                    if any(x in low for x in ("embedding", "whisper", "tts", "dall-e", "audio", "realtime", "transcribe", "moderation", "sora")):
+                        continue
+                    models.append({"id": mid, "label": known_labels.get(mid, mid)})
+            elif prov == "anthropic":
+                r = client.get(
+                    "https://api.anthropic.com/v1/models",
+                    headers={"x-api-key": key, "anthropic-version": "2023-06-01"},
+                )
+                r.raise_for_status()
+                for item in r.json().get("data") or []:
+                    mid = str(item.get("id") or "")
+                    dname = str(item.get("display_name") or mid)
+                    models.append({"id": mid, "label": known_labels.get(mid, f"{dname} ({mid})")})
+        if models:
+            return {"live": True, "provider": prov, "models": models}
+    except Exception as exc:
+        return {"live": False, "provider": prov, "models": fallback, "note": f"Nepodařilo se načíst živý seznam ({exc}); použit vestavěný katalog."}
+    return {"live": False, "provider": prov, "models": fallback, "note": "API nevrátilo žádné textové modely."}
 
 
 def estimate_cost_usd(model: str, prompt_tokens: int, cached_tokens: int, completion_tokens: int) -> float:

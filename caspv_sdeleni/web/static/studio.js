@@ -127,4 +127,142 @@ function copyFieldText(inputId, btn) {
   }
 }
 
-document.addEventListener("DOMContentLoaded", initDropzone);
+function renderLlmModelOptions(modelSel, list, preferredId) {
+  if (!modelSel) return;
+  const items = Array.isArray(list) ? list : [];
+  modelSel.innerHTML = "";
+  let matched = false;
+  items.forEach((m) => {
+    const opt = document.createElement("option");
+    opt.value = m.id;
+    opt.textContent = m.label || m.id;
+    if (preferredId && m.id === preferredId) {
+      opt.selected = true;
+      matched = true;
+    }
+    modelSel.appendChild(opt);
+  });
+  if (preferredId && !matched && items.length > 0) {
+    const customOpt = document.createElement("option");
+    customOpt.value = preferredId;
+    customOpt.textContent = preferredId + " (uložený model)";
+    customOpt.selected = true;
+    modelSel.appendChild(customOpt);
+  } else if (!matched && modelSel.options.length > 0) {
+    modelSel.options[0].selected = true;
+  }
+}
+
+function initLlmProviderModelPicker() {
+  const provSel = document.getElementById("llm_provider");
+  const modelSel = document.getElementById("llm_model");
+  const catEl = document.getElementById("llm-catalog-json");
+  if (!provSel || !modelSel || !catEl) return;
+  let catalog = {};
+  try {
+    catalog = JSON.parse(catEl.textContent || "{}");
+  } catch (e) {
+    return;
+  }
+  const initialModel = modelSel.getAttribute("data-current-model") || modelSel.value || "";
+  const applyProvider = (useInitial) => {
+    const prov = provSel.value || "gemini";
+    const list = catalog[prov] || catalog["gemini"] || [];
+    renderLlmModelOptions(modelSel, list, useInitial ? initialModel : "");
+  };
+  applyProvider(true);
+  provSel.addEventListener("change", () => applyProvider(false));
+}
+
+async function refreshLiveLlmModels(btn) {
+  const provSel = document.getElementById("llm_provider");
+  const modelSel = document.getElementById("llm_model");
+  const keyInp = document.getElementById("llm_api_key");
+  const noteEl = document.getElementById("llm-models-note");
+  if (!provSel || !modelSel) return;
+  const form = provSel.closest("form");
+  const csrfEl = form ? form.querySelector('input[name="csrf_token"]') : null;
+  const body = new URLSearchParams();
+  body.set("provider", provSel.value || "gemini");
+  body.set("api_key", keyInp ? keyInp.value || "" : "");
+  if (csrfEl && csrfEl.value) body.set("csrf_token", csrfEl.value);
+  if (btn) btn.disabled = true;
+  if (noteEl) noteEl.textContent = "Načítám aktuální modely z API…";
+  try {
+    const resp = await fetch("/api/llm/models", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: body.toString(),
+    });
+    const data = await resp.json();
+    if (Array.isArray(data.models) && data.models.length > 0) {
+      renderLlmModelOptions(modelSel, data.models, modelSel.value);
+    }
+    if (noteEl) {
+      noteEl.textContent = data.live
+        ? "Načten živý seznam (" + data.models.length + " modelů přímo z API)."
+        : (data.note || "Zobrazen vestavěný aktuální katalog.");
+    }
+  } catch (e) {
+    if (noteEl) noteEl.textContent = "Nepodařilo se spojit s endpointem modelů.";
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function initMailBackendFields() {
+  const sel = document.getElementById("mail_backend");
+  if (!sel) return;
+  const presetsEl = document.getElementById("mail-presets-json");
+  let presets = {};
+  try {
+    presets = presetsEl ? JSON.parse(presetsEl.textContent || "{}") : {};
+  } catch (e) {}
+
+  const smtpWrap = document.getElementById("mail-custom-servers");
+  const hintBox = document.getElementById("mail-provider-hint");
+  const smtpHost = document.getElementById("mail_smtp_host");
+  const smtpPort = document.getElementById("mail_smtp_port");
+  const imapHost = document.getElementById("mail_imap_host");
+  const imapPort = document.getElementById("mail_imap_port");
+  const pwLabel = document.getElementById("mail_password_label");
+
+  const updateMailUi = () => {
+    const val = sel.value || "smtp_imap";
+    const p = presets[val] || {};
+    const isPreset = val === "google" || val === "microsoft";
+    if (smtpWrap) smtpWrap.style.display = isPreset ? "none" : "block";
+    if (isPreset && p.smtp_host) {
+      if (smtpHost) smtpHost.value = p.smtp_host;
+      if (smtpPort) smtpPort.value = String(p.smtp_port || 587);
+      if (imapHost) imapHost.value = p.imap_host;
+      if (imapPort) imapPort.value = String(p.imap_port || 993);
+    }
+    if (hintBox) {
+      if (val === "google") {
+        hintBox.style.display = "block";
+        hintBox.innerHTML =
+          "<strong>Google (Gmail / Google Workspace):</strong> Servery <code>smtp.gmail.com:587</code> a <code>imap.gmail.com:993</code> se nastaví automaticky. Do pole hesla zadejte <strong>Heslo aplikace (App Password)</strong> z nastavení Google účtu (nebo <code>oauth2:TOKEN</code>).";
+      } else if (val === "microsoft") {
+        hintBox.style.display = "block";
+        hintBox.innerHTML =
+          "<strong>Microsoft (Outlook / Microsoft 365):</strong> Servery <code>smtp.office365.com:587</code> a <code>outlook.office365.com:993</code> se nastaví automaticky. Zadejte e-mail schránky a <strong>Heslo aplikace</strong> nebo <code>oauth2:TOKEN</code>.";
+      } else {
+        hintBox.style.display = "none";
+        hintBox.textContent = "";
+      }
+    }
+    if (pwLabel) {
+      pwLabel.textContent = isPreset ? "Heslo aplikace (nebo oauth2:TOKEN)" : "Heslo ke schránce";
+    }
+  };
+
+  updateMailUi();
+  sel.addEventListener("change", updateMailUi);
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  initDropzone();
+  initLlmProviderModelPicker();
+  initMailBackendFields();
+});

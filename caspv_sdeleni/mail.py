@@ -90,34 +90,109 @@ class LocalOnlyMailAdapter:
         return {"status": "SENT_VERIFIED", "message_id": f"local-{stamp}", "outbox_file": str(fname)}
 
 
+MAIL_PROVIDER_PRESETS: dict[str, dict[str, Any]] = {
+    "smtp_imap": {
+        "label": "Vlastní schránka (SMTP + IMAP)",
+        "smtp_host": "",
+        "smtp_port": 587,
+        "smtp_use_tls": True,
+        "imap_host": "",
+        "imap_port": 993,
+    },
+    "google": {
+        "label": "Google (Gmail / Google Workspace)",
+        "smtp_host": "smtp.gmail.com",
+        "smtp_port": 587,
+        "smtp_use_tls": True,
+        "imap_host": "imap.gmail.com",
+        "imap_port": 993,
+    },
+    "microsoft": {
+        "label": "Microsoft (Outlook / Microsoft 365)",
+        "smtp_host": "smtp.office365.com",
+        "smtp_port": 587,
+        "smtp_use_tls": True,
+        "imap_host": "outlook.office365.com",
+        "imap_port": 993,
+    },
+}
+
+
+def apply_mail_provider_preset(cfg: AppConfig) -> AppConfig:
+    """Doplní výchozí servery a porty pro Google / Microsoft a sjednotí IMAP uživatele."""
+    backend = (cfg.mail.backend or "smtp_imap").strip().lower()
+    preset = MAIL_PROVIDER_PRESETS.get(backend)
+    if preset and backend in ("google", "microsoft"):
+        if not cfg.mail.smtp_host:
+            cfg.mail.smtp_host = str(preset["smtp_host"])
+        if not cfg.mail.smtp_port:
+            cfg.mail.smtp_port = int(preset["smtp_port"])
+        cfg.mail.smtp_use_tls = bool(preset["smtp_use_tls"])
+        if not cfg.mail.imap_host:
+            cfg.mail.imap_host = str(preset["imap_host"])
+        if not cfg.mail.imap_port:
+            cfg.mail.imap_port = int(preset["imap_port"])
+    if not cfg.mail.imap_user and cfg.mail.smtp_user:
+        cfg.mail.imap_user = cfg.mail.smtp_user
+    return cfg
+
+
 class SmtpImapMailAdapter:
-    """Standardní SMTP + IMAP adaptér (podpora TLS/SSL, hesel aplikací i extrakce příloh)."""
+    """Standardní SMTP + IMAP adaptér (podpora TLS/SSL, Hesel aplikací, XOAUTH2 i extrakce příloh)."""
 
     def __init__(self, cfg: AppConfig, secrets: dict[str, str]):
-        self.cfg = cfg
+        self.cfg = apply_mail_provider_preset(cfg.model_copy(deep=True))
         self.secrets = secrets
 
+    @staticmethod
+    def _xoauth2_string(user: str, access_token: str) -> str:
+        return f"user={user}\x01auth=Bearer {access_token}\x01\x01"
+
+    def _smtp_auth(self, smtp: smtplib.SMTP, user: str, raw_secret: str) -> None:
+        tok = self.secrets.get("mail_oauth_token", "").strip()
+        if raw_secret.startswith("oauth2:"):
+            tok = raw_secret[len("oauth2:") :].strip()
+        if tok and user:
+            auth_b64 = base64.b64encode(self._xoauth2_string(user, tok).encode("utf-8")).decode("ascii")
+            code, resp = smtp.docmd("AUTH", f"XOAUTH2 {auth_b64}")
+            if code != 235:
+                raise smtplib.SMTPAuthenticationError(code, resp)
+            return
+        if user and raw_secret:
+            smtp.login(user, raw_secret)
+
+    def _imap_auth(self, imap: imaplib.IMAP4_SSL, user: str, raw_secret: str) -> None:
+        tok = self.secrets.get("mail_oauth_token", "").strip()
+        if raw_secret.startswith("oauth2:"):
+            tok = raw_secret[len("oauth2:") :].strip()
+        if tok and user:
+            xoauth = self._xoauth2_string(user, tok).encode("utf-8")
+            imap.authenticate("XOAUTH2", lambda _: xoauth)
+            return
+        imap.login(user, raw_secret)
+
     def test_connection(self) -> dict[str, Any]:
+        backend = (self.cfg.mail.backend or "smtp_imap").lower()
         if not self.cfg.mail.smtp_host or not self.cfg.mail.smtp_user:
-            return {"ok": False, "backend": "smtp_imap", "error": "Chybí SMTP host nebo uživatel."}
+            return {"ok": False, "backend": backend, "error": "Chybí poštovní server nebo přihlašovací e-mail."}
         try:
             with smtplib.SMTP(self.cfg.mail.smtp_host, int(self.cfg.mail.smtp_port), timeout=15) as s:
                 if self.cfg.mail.smtp_use_tls:
                     s.starttls()
                 pw = self.secrets.get("smtp_password", "")
-                if pw:
-                    s.login(self.cfg.mail.smtp_user, pw)
-            return {"ok": True, "backend": "smtp_imap", "host": self.cfg.mail.smtp_host}
+                self._smtp_auth(s, self.cfg.mail.smtp_user, pw)
+            return {"ok": True, "backend": backend, "host": self.cfg.mail.smtp_host}
         except Exception as exc:
-            return {"ok": False, "backend": "smtp_imap", "error": str(exc)}
+            return {"ok": False, "backend": backend, "error": str(exc)}
 
     def fetch_inbox(self, limit: int = 20) -> list[dict[str, Any]]:
-        if not self.cfg.mail.imap_host or not self.cfg.mail.imap_user:
+        imap_user = self.cfg.mail.imap_user or self.cfg.mail.smtp_user
+        if not self.cfg.mail.imap_host or not imap_user:
             return []
         pw = self.secrets.get("imap_password") or self.secrets.get("smtp_password") or ""
         messages: list[dict[str, Any]] = []
         with imaplib.IMAP4_SSL(self.cfg.mail.imap_host, int(self.cfg.mail.imap_port), timeout=20) as imap:
-            imap.login(self.cfg.mail.imap_user, pw)
+            self._imap_auth(imap, imap_user, pw)
             imap.select("INBOX")
             _, data = imap.search(None, "ALL")
             uids = (data[0] or b"").split()[-limit:]
@@ -174,8 +249,7 @@ class SmtpImapMailAdapter:
         with smtplib.SMTP(self.cfg.mail.smtp_host, int(self.cfg.mail.smtp_port), timeout=25) as s:
             if self.cfg.mail.smtp_use_tls:
                 s.starttls()
-            if self.cfg.mail.smtp_user and pw:
-                s.login(self.cfg.mail.smtp_user, pw)
+            self._smtp_auth(s, self.cfg.mail.smtp_user, pw)
             s.send_message(em)
         return {"status": "SENT_VERIFIED", "message_id": em.get("Message-ID") or "smtp-sent"}
 
@@ -356,8 +430,8 @@ def build_mail_adapter(cfg: AppConfig | None = None, paths: RuntimePaths | None 
     p = ensure_runtime_dirs(paths or get_paths())
     c = cfg or load_config(p)
     secrets = load_secrets(p)
-    backend = (c.mail.backend or "local_only").lower()
-    if backend == "smtp_imap":
+    backend = (c.mail.backend or "smtp_imap").lower()
+    if backend in ("smtp_imap", "google", "microsoft"):
         return SmtpImapMailAdapter(c, secrets)
     if backend == "http_relay":
         return HttpRelayMailAdapter(c, secrets)

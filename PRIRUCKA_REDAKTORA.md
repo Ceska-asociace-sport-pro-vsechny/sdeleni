@@ -7,7 +7,7 @@ Vítejte v webovém **Redakčním studiu Sdělení ČASPV**. Vše ovládáte jed
 ## 1. Jak začít (První spuštění a předání přístupu kolegovi)
 1. Otevřete adresu studia ve svém prohlížeči (např. `http://localhost:8080`).
 2. Na obrazovce **První nastavení (`/setup`)** zadejte svůj **e-mail** (ten bude vaším přihlašovacím jménem), **heslo** (min. 12 znaků – můžete kliknout na **Vygenerovat silné heslo** a uložit ho v prohlížeči) a potvrďte podpis předsedy a spolkový pozdrav (*Pohyb je život!*). *(V soukromé síti se nevyžaduje žádný ruční instalační token; na veřejné doméně stačí otevřít klikací odkaz z instalace.)*
-3. Pokud ještě nemáte API klíč k AI nebo poštovní údaje, můžete je doplnit kdykoli později v záložce **Nastavení**.
+3. **AI model a pošta:** Při prvním nastavení (i kdykoli později v **Nastavení**) vyberete poskytovatele AI (**Google Gemini**, **OpenAI** nebo **Anthropic**) a ihned se nabídne jeho aktuální seznam modelů. U pošty vyberete buď **Vlastní schránku (SMTP + IMAP)**, **Google (Gmail)**, nebo **Microsoft (Outlook/M365)** – servery pro Google a Microsoft se doplní samy.
 4. **Přidání dalšího správce nebo redaktora:** V **Nastavení → Správa uživatelů a předání přístupu** stačí zadat **e-mail** nového člověka. Systém mu pošle jednorázový aktivační odkaz platný 24 hodin – po kliknutí si sám zvolí vlastní heslo.
 5. **Zapomenuté heslo:** Na přihlašovací stránce zadejte svůj e-mail do rámečku *Zapomenuté heslo* – přijde vám jednorázový přihlašovací odkaz na 15 minut.
 

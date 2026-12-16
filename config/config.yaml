@@ -59,12 +59,12 @@ pdf:
 
 llm:
   provider: "gemini"
-  model: "gemini-2.5-pro"
+  model: "gemini-4-hydrogen"
   timeout_sec: 180
   monthly_budget_usd: 15
 
 mail:
-  backend: "local_only"
+  backend: "smtp_imap"
   smtp_host: ""
   smtp_port: 587
   smtp_use_tls: true
