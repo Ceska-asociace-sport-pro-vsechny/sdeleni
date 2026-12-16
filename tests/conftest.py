@@ -1,4 +1,4 @@
-"""Společné izolované prostředí testů pro Sdělení ČASPV 2.8."""
+"""Společné izolované prostředí testů pro Sdělení ČASPV 2.9."""
 
 from __future__ import annotations
 

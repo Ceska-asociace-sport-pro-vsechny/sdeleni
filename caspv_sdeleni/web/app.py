@@ -98,7 +98,7 @@ from caspv_sdeleni.harvester import (
     validate_safe_http_url,
 )
 from caspv_sdeleni.llm import LLM_PROVIDER_CATALOG, LLMClient, build_word_diff_html, fetch_live_provider_models
-from caspv_sdeleni.mail import MAIL_PROVIDER_PRESETS, OutboundEmail, build_mail_adapter
+from caspv_sdeleni.mail import MAIL_PROVIDER_PRESETS, OutboundEmail, build_mail_adapter, resolve_effective_from_address
 from caspv_sdeleni.paths import ensure_runtime_dirs, get_paths
 from caspv_sdeleni.publisher import publish_issue
 from caspv_sdeleni.typography import format_issue_label, get_prague_tz
@@ -1505,7 +1505,7 @@ def settings_save(
     cfg.editorial.signature_name = signature_name.strip()
     cfg.editorial.signature_role = signature_role.strip()
     cfg.editorial.chairman_email = chairman_email.strip().lower()
-    cfg.editorial.from_address = from_address.strip().lower()
+    cfg.editorial.from_address = resolve_effective_from_address(from_address, smtp_user)
     cfg.llm.provider = llm_provider.strip().lower()
     if cfg.llm.provider not in LLM_PROVIDER_CATALOG:
         cfg.llm.provider = "gemini"

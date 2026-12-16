@@ -119,6 +119,16 @@ MAIL_PROVIDER_PRESETS: dict[str, dict[str, Any]] = {
 }
 
 
+def resolve_effective_from_address(from_address: str, smtp_user: str) -> str:
+    """Nahradí zástupnou `@example.` adresu skutečným odesílacím účtem SMTP, pokud je vyplněn."""
+    clean_from = (from_address or "").strip().lower()
+    clean_user = (smtp_user or "").strip().lower()
+    if clean_user and "@" in clean_user and "@example." not in clean_user:
+        if not clean_from or "@example." in clean_from:
+            return clean_user
+    return clean_from or clean_user
+
+
 def apply_mail_provider_preset(cfg: AppConfig) -> AppConfig:
     """Doplní výchozí servery a porty pro Google / Microsoft a sjednotí IMAP uživatele."""
     backend = (cfg.mail.backend or "smtp_imap").strip().lower()
@@ -230,7 +240,7 @@ class SmtpImapMailAdapter:
 
     def send_email(self, msg: OutboundEmail, issue: str = "") -> dict[str, Any]:
         em = EmailMessage()
-        em["From"] = msg.from_address
+        em["From"] = resolve_effective_from_address(msg.from_address, self.cfg.mail.smtp_user)
         em["To"] = msg.to_address
         em["Subject"] = msg.subject
         em.set_content(msg.text_body, subtype="plain", charset="utf-8")

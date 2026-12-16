@@ -88,7 +88,7 @@ def test_web_studio_end_to_end(isolated_env):
     tok = get_or_create_setup_token(p)
     assert tok
 
-    assert __version__ == "2.8"
+    assert __version__ == "2.9"
 
     with TestClient(app) as client:
         # 1. Unauthenticated /healthz
@@ -803,3 +803,50 @@ def test_settings_rejects_invalid_api_key_and_preserves_saved(isolated_env):
         )
         assert r_bad.status_code == 303 and "err=" in r_bad.headers["location"]
         assert load_secrets(p)["llm_api_key"] == "AQ.TESTSECRET1234567890"
+
+
+def test_placeholder_from_address_auto_syncs_to_smtp_user(isolated_env):
+    from caspv_sdeleni.config import load_config
+    from caspv_sdeleni.mail import resolve_effective_from_address
+
+    assert resolve_effective_from_address("sdeleni@example.caspv.cz", "rozesilka@organizace.cz") == "rozesilka@organizace.cz"
+    assert resolve_effective_from_address("newsletter@organizace.cz", "rozesilka@organizace.cz") == "newsletter@organizace.cz"
+
+    p = get_paths()
+    with TestClient(app) as client:
+        client.post(
+            "/setup",
+            data={
+                "display_name": "Správce",
+                "admin_email": "spravce@example.org",
+                "password": "sokol-beh-hora-louka-42",
+                "mail_backend": "local_only",
+                "greeting": "Pohyb je život!",
+                "signature_name": "Václav Šercl",
+                "signature_role": "předseda ČASPV",
+            },
+            follow_redirects=False,
+        )
+        csrf = _extract_csrf(client.get("/nastaveni").text)
+        r = client.post(
+            "/nastaveni",
+            data={
+                "csrf_token": csrf,
+                "greeting": "Pohyb je život!",
+                "signature_name": "Václav Šercl",
+                "signature_role": "předseda ČASPV",
+                "chairman_email": "spravce@example.org",
+                "from_address": "sdeleni@example.caspv.cz",
+                "llm_provider": "gemini",
+                "llm_model": "gemini-4-hydrogen",
+                "monthly_budget_usd": "15",
+                "mail_backend": "smtp_imap",
+                "smtp_host": "smtp.example-server.cz",
+                "smtp_port": "587",
+                "smtp_user": "rozesilka@organizace.cz",
+                "imap_host": "imap.example-server.cz",
+            },
+            follow_redirects=False,
+        )
+        assert r.status_code == 303 and "ok=" in r.headers["location"]
+        assert load_config(p).editorial.from_address == "rozesilka@organizace.cz"
