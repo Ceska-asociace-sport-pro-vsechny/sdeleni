@@ -1,17 +1,28 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="card" style="max-width:440px;margin:48px auto;">
+<div class="card" style="max-width:460px;margin:36px auto;">
   <h1>Přihlášení do Redakčního studia</h1>
   <form method="post" action="/login">
     <div class="form-row">
-      <label for="username">Uživatelské jméno</label>
-      <input id="username" name="username" class="form-control" required autofocus />
+      <label for="email">E-mail (přihlašovací jméno)</label>
+      <input id="email" type="text" name="email" class="form-control" required autofocus autocomplete="username" placeholder="jmeno@organizace.cz" />
     </div>
     <div class="form-row">
       <label for="password">Heslo</label>
-      <input id="password" type="password" name="password" class="form-control" required />
+      <input id="password" type="password" name="password" class="form-control" required autocomplete="current-password" />
     </div>
     <button type="submit" class="btn btn-primary" style="width:100%;">Přihlásit se</button>
+  </form>
+
+  <hr style="margin:22px 0;" />
+  <h3>Zapomenuté heslo nebo přihlášení bez hesla</h3>
+  <p style="font-size:0.9rem;color:var(--muted);">Zadejte svůj e-mail a systém vám pošle jednorázový přihlašovací odkaz (platný 15 minut). Hesla se e-mailem nikdy neposílají.</p>
+  <form method="post" action="/login/odkaz">
+    <div class="form-row">
+      <label for="magic_email">Váš e-mail</label>
+      <input id="magic_email" type="email" name="email" class="form-control" required placeholder="jmeno@organizace.cz" />
+    </div>
+    <button type="submit" class="btn" style="width:100%;">Poslat jednorázový odkaz na e-mail</button>
   </form>
 </div>
 {% endblock %}

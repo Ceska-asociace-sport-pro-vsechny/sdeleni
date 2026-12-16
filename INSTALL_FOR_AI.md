@@ -37,10 +37,10 @@ Zeptej se uživatele (číslovaně a přehledně) na tyto volitelné údaje:
   docker compose --profile tunnel up -d --build
   ```
 
-## Krok 4: Povinná diagnostika a jednorázový token
+## Krok 4: Povinná diagnostika a klikací odkaz pro `/setup`
 ```bash
 docker compose exec caspv-sdeleni caspv doctor --json
-docker compose exec caspv-sdeleni caspv setup-token
+docker compose exec caspv-sdeleni caspv setup-token --url
 ```
 Ověř, že `overall_ok` je `true` a HTTP healthcheck vrací `{"status":"ok"}`:
 ```bash
@@ -49,9 +49,8 @@ curl -fsS http://127.0.0.1:8080/healthz
 
 ## Krok 5: Předání uživateli
 Předej uživateli:
-1. URL adresu studia (`CASPV_BASE_URL` + `/setup`),
-2. jednorázový `setup-token` vypsaný v Kroku 4,
-3. krátkou připomínku, aby si po nastavení stáhl první zálohu tlačítkem v **Nastavení → Stáhnout přenosnou zálohu**.
+1. klikací URL adresu studia (`caspv setup-token --url`, na soukromé síti nebo `localhost` stačí přímo `CASPV_BASE_URL/setup` bez opisování tokenu — uživatel zadá jen svůj e-mail a heslo),
+2. krátkou připomínku, aby si po nastavení stáhl první zálohu tlačítkem v **Nastavení → Stáhnout přenosnou zálohu** a případně pozval další kolegy jen zadáním jejich e-mailu v **Nastavení → Správa uživatelů**.
 
 ## Alternativa bez Dockeru (Debian 12+ / Ubuntu / Incus / LXC kontejner, vč. ARM64)
 Pokud na cílovém serveru neběží Docker, nainstaluj studio přímo dovnitř kontejneru nebo VM do `/app`:

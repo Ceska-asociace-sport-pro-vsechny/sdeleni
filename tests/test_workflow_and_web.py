@@ -151,3 +151,171 @@ def test_web_studio_end_to_end(isolated_env):
         doc_resp = client.get("/doctor")
         assert doc_resp.status_code == 200
         assert "Diagnostika kontejneru" in doc_resp.text
+
+
+def test_nist_onboarding_email_login_invites_and_magic_link(isolated_env):
+    p = get_paths()
+    tok = get_or_create_setup_token(p)
+    assert tok
+
+    with TestClient(app) as client:
+        # 1. Za veřejnou proxy (X-Forwarded-For) musí /setup vyžadovat platný token
+        pub_get = client.get("/setup", headers={"X-Forwarded-For": "203.0.113.10"})
+        assert pub_get.status_code == 200
+        assert 'name="setup_token"' in pub_get.text
+
+        pub_bad = client.post(
+            "/setup",
+            headers={"X-Forwarded-For": "203.0.113.10"},
+            data={
+                "setup_token": "spatny-token",
+                "display_name": "Správce",
+                "admin_email": "spravce@example.org",
+                "password": "sokol-beh-hora-louka-42",
+                "chairman_email": "predseda@example.org",
+                "greeting": "Pohyb je život!",
+                "signature_name": "Václav Šercl",
+                "signature_role": "předseda ČASPV",
+            },
+            follow_redirects=False,
+        )
+        assert pub_bad.status_code == 303 and "err=" in pub_bad.headers["location"]
+
+        # 2. V soukromé síti (bez proxy hlaviček) nesmí být vyžadován token a kontroluje se NIST min. 12 znaků
+        priv_get = client.get("/setup")
+        assert priv_get.status_code == 200
+        assert "Soukromá síť ověřena" in priv_get.text
+
+        weak_pw = client.post(
+            "/setup",
+            data={
+                "display_name": "Správce",
+                "admin_email": "spravce@example.org",
+                "password": "kratke",
+                "chairman_email": "predseda@example.org",
+                "greeting": "Pohyb je život!",
+                "signature_name": "Václav Šercl",
+                "signature_role": "předseda ČASPV",
+            },
+            follow_redirects=False,
+        )
+        assert weak_pw.status_code == 303 and "12" in weak_pw.headers["location"]
+
+        # 3. Úspěšný privátní setup bez ručního tokenu (login = e-mail)
+        ok_setup = client.post(
+            "/setup",
+            data={
+                "display_name": "Hlavní Správce",
+                "admin_email": "spravce@example.org",
+                "password": "sokol-beh-hora-louka-42",
+                "chairman_email": "predseda@example.org",
+                "greeting": "Pohyb je život!",
+                "signature_name": "Václav Šercl",
+                "signature_role": "předseda ČASPV",
+            },
+            follow_redirects=False,
+        )
+        assert ok_setup.status_code == 303 and "/?ok=" in ok_setup.headers["location"]
+
+        # Přihlašovací e-mail se zobrazuje v odhlašovacím tlačítku
+        nast = client.get("/nastaveni")
+        assert nast.status_code == 200
+        assert "spravce@example.org" in nast.text
+        csrf = _extract_csrf(nast.text)
+
+        # 4. Změna vlastního hesla a ochrana proti deaktivaci posledního správce
+        ch_pw = client.post(
+            "/nastaveni/heslo",
+            data={
+                "csrf_token": csrf,
+                "new_password": "nove-tajne-heslo-les-99",
+                "new_password_confirm": "nove-tajne-heslo-les-99",
+            },
+            follow_redirects=False,
+        )
+        assert ch_pw.status_code == 303 and "ok=" in ch_pw.headers["location"]
+
+        # Odhlášení a přihlášení novým heslem přes e-mail
+        client.post("/logout", data={"csrf_token": csrf})
+        bad_login = client.post("/login", data={"email": "spravce@example.org", "password": "sokol-beh-hora-louka-42"}, follow_redirects=False)
+        assert bad_login.status_code == 303 and "err=" in bad_login.headers["location"]
+        good_login = client.post("/login", data={"email": "spravce@example.org", "password": "nove-tajne-heslo-les-99"}, follow_redirects=False)
+        assert good_login.status_code == 303 and good_login.headers["location"] == "/"
+
+        # 5. Pozvánka nového redaktora pouze přes e-mail (heslo se nikdy neposílá!)
+        csrf2 = _extract_csrf(client.get("/nastaveni").text)
+        inv_resp = client.post(
+            "/nastaveni/uzivatele/pozvat",
+            data={
+                "csrf_token": csrf2,
+                "email": "novy.redaktor@example.org",
+                "display_name": "Nový Redaktor",
+                "role": "editor",
+            },
+        )
+        assert inv_resp.status_code == 200
+        m_inv = re.search(r"(/aktivace\?token=[^\"&<>\s]+)", inv_resp.text)
+        assert m_inv, "Aktivační odkaz nebyl nalezen na stránce pozvánky"
+        invite_path = m_inv.group(1)
+
+        # Ověříme v outboxu, že e-mail obsahuje odkaz, nikoli heslo
+        outbox_files = list((p.vydani_dir / "system" / "outbox").glob("*.json"))
+        assert outbox_files
+        assert "/aktivace?token=" in outbox_files[-1].read_text(encoding="utf-8")
+
+        # Odhlásíme správce a otestujeme aktivaci novým člověkem
+        client.post("/logout", data={"csrf_token": csrf2})
+        # Opakovaný GET (antivirový skener) nesmí token spotřebovat
+        assert client.get(invite_path).status_code == 200
+        g_inv2 = client.get(invite_path)
+        assert g_inv2.status_code == 200 and "novy.redaktor@example.org" in g_inv2.text
+        tok_val = invite_path.split("token=", 1)[1]
+
+        # Slabé heslo nesmí spotřebovat aktivační token
+        weak_act = client.post(
+            "/aktivace",
+            data={"token": tok_val, "display_name": "Nový Redaktor", "password": "slabe"},
+            follow_redirects=False,
+        )
+        assert weak_act.status_code == 303 and "/aktivace" in weak_act.headers["location"]
+
+        # Silné heslo aktivuje účet a přihlásí nového uživatele
+        ok_act = client.post(
+            "/aktivace",
+            data={"token": tok_val, "display_name": "Nový Redaktor", "password": "novy-editor-slunce-55"},
+            follow_redirects=False,
+        )
+        assert ok_act.status_code == 303 and "/?ok=" in ok_act.headers["location"]
+
+        # Druhé použití stejného invite tokenu už musí selhat
+        reused = client.post(
+            "/aktivace",
+            data={"token": tok_val, "display_name": "Útočník", "password": "utocnik-heslo-1234"},
+            follow_redirects=False,
+        )
+        assert reused.status_code == 303 and "/login?err=" in reused.headers["location"]
+
+        # 6. Magic link pro zapomenuté heslo (opět ochrana GET proti skenerům + jednorázovost POST)
+        client.post("/logout", data={"csrf_token": _extract_csrf(client.get("/").text)})
+        req_magic = client.post("/login/odkaz", data={"email": "novy.redaktor@example.org"}, follow_redirects=False)
+        assert req_magic.status_code == 303 and "ok=" in req_magic.headers["location"]
+
+        outbox_files = sorted((p.vydani_dir / "system" / "outbox").glob("*.json"))
+        magic_mail = outbox_files[-1].read_text(encoding="utf-8")
+        m_mag = re.search(r"(/prihlaseni-odkazem\?token=[^\"\\s]+)", magic_mail)
+        assert m_mag, f"Magic link v e-mailu nenalezen: {magic_mail}"
+        magic_path = m_mag.group(1)
+        magic_tok = magic_path.split("token=", 1)[1]
+
+        # GET stránka jen potvrdí tlačítkem (antivirový skener nesmí přihlásit ani spálit token)
+        assert client.get(magic_path).status_code == 200
+        assert client.get(magic_path).status_code == 200
+        assert client.get("/", follow_redirects=False).status_code == 303  # ještě nepřihlášen
+
+        # POST přihlásí a druhé použití selže
+        ok_mag = client.post("/prihlaseni-odkazem", data={"token": magic_tok}, follow_redirects=False)
+        assert ok_mag.status_code == 303 and "/?ok=" in ok_mag.headers["location"]
+        assert client.get("/").status_code == 200
+
+        reused_mag = client.post("/prihlaseni-odkazem", data={"token": magic_tok}, follow_redirects=False)
+        assert reused_mag.status_code == 303 and "err=" in reused_mag.headers["location"]

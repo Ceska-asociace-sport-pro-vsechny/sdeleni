@@ -11,10 +11,11 @@ Soběstačná, v jednom Docker kontejneru zabalená webová aplikace pro tvorbu,
 ```bash
 cp .env.example .env
 docker compose up -d --build
-docker compose exec caspv-sdeleni caspv setup-token
+# Pro vzdálený/veřejný server si můžete jedním příkazem vypsat rovnou klikací odkaz s tokenem:
+docker compose exec caspv-sdeleni caspv setup-token --url
 ```
 
-Poté otevřete `http://localhost:8080` a dokončete 5krokového průvodce nastavením v prohlížeči.
+Poté otevřete `http://localhost:8080/setup` (na lokálním počítači a v soukromé síti není potřeba žádný ruční token), zadejte svůj e-mail a heslo a dokončete průvodce. Další kolegy můžete později pozvat přímo z prohlížeče přes **Nastavení → Pozvat nového správce nebo redaktora** (přijde jim jednorázový aktivační odkaz, hesla se e-mailem nikdy neposílají).
 
 ## Dokumentace
 - [PRIRUCKA_REDAKTORA.md](PRIRUCKA_REDAKTORA.md) – návod pro redaktora v prohlížeči

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card" style="max-width:700px;margin:28px auto;">
+  <h1>Pozvánka vytvořena pro {{ invited_email }}</h1>
+  {% if mail_sent %}
+    <div class="alert alert-ok">Pozvánka s jednorázovým aktivačním odkazem (platným 24 hodin) byla odeslána e-mailem přes adaptér <code>{{ mail_backend }}</code>. Heslo nebylo generováno ani posíláno – nový uživatel si ho nastaví sám po kliknutí na odkaz.</div>
+  {% else %}
+    <div class="alert alert-warn">Pozvánka je připravená, ale aktuální režim pošty (<code>{{ mail_backend }}</code>) e-mail neodeslal do sítě ({{ mail_note }}). Pošlete novému člověku odkaz níže ručně.</div>
+  {% endif %}
+
+  <div class="form-row">
+    <label for="invite_url_box">Jednorázový aktivační odkaz (platný 24 hodin)</label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <input id="invite_url_box" class="form-control" style="flex:1;" value="{{ invite_url }}" readonly />
+      <button type="button" class="btn btn-accent" onclick="copyFieldText('invite_url_box', this)">Zkopírovat odkaz</button>
+    </div>
+  </div>
+
+  <a href="/nastaveni" class="btn btn-primary">Zpět do Nastavení</a>
+</div>
+{% endblock %}

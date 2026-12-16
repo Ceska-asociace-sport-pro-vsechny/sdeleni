@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card" style="max-width:540px;margin:40px auto;">
+  {% if token_info %}
+    <h1>Aktivace účtu ve studiu Sdělení ČASPV</h1>
+    <p>Vítejte! Byli jste pozváni k práci s Redakčním studiem. Nastavte si prosím vlastní heslo – přihlašovacím jménem zůstane váš e-mail.</p>
+    <form method="post" action="/aktivace">
+      <input type="hidden" name="token" value="{{ raw_token }}" />
+      <div class="form-row">
+        <label>E-mail (přihlašovací jméno)</label>
+        <input class="form-control" value="{{ token_info.email }}" readonly />
+      </div>
+      <div class="form-row">
+        <label>Přidělená role</label>
+        <input class="form-control" value="{{ token_info.role }}" readonly />
+      </div>
+      <div class="form-row">
+        <label for="act_display_name">Jméno a příjmení</label>
+        <input id="act_display_name" name="display_name" class="form-control" value="{{ token_info.display_name }}" required />
+      </div>
+      <div class="form-row">
+        <label for="act_password">Nové heslo (alespoň 12 znaků)</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input id="act_password" type="password" name="password" class="form-control" style="flex:1;min-width:220px;" minlength="12" required autocomplete="new-password" placeholder="Alespoň 12 znaků nebo klikněte na Vygenerovat" />
+          <button type="button" class="btn" onclick="generateStrongPassword('act_password', this)">Vygenerovat silné heslo</button>
+          <button type="button" class="btn" onclick="togglePasswordVisibility('act_password', this)">Zobrazit</button>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;">Aktivovat účet a vstoupit</button>
+    </form>
+  {% else %}
+    <h1>Pozvánka je neplatná nebo vypršela</h1>
+    <div class="alert alert-err">Tento aktivační odkaz už byl použit nebo vypršela jeho 24hodinová platnost. Požádejte správce o novou pozvánku.</div>
+    <a href="/login" class="btn">Přejít na přihlášení</a>
+  {% endif %}
+</div>
+{% endblock %}

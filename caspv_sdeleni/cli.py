@@ -22,7 +22,8 @@ def main() -> None:
     p_doc = sub.add_parser("doctor", help="Diagnostika prostředí uvnitř kontejneru")
     p_doc.add_argument("--json", action="store_true", dest="as_json")
 
-    sub.add_parser("setup-token", help="Vypíše nebo vytvoří jednorázový instalační token pro /setup")
+    p_tok = sub.add_parser("setup-token", help="Vypíše nebo vytvoří jednorázový instalační token / klikací URL pro /setup")
+    p_tok.add_argument("--url", action="store_true", help="Vypíše celou klikací URL adresu s předvyplněným tokenem")
 
     p_pub = sub.add_parser("publish", help="Vygeneruje všechny 4 výstupy (PDF/UA, DOCX, Web HTML5, E-mail)")
     p_pub.add_argument("--issue", required=True, help="Vydání RRRR_MM")
@@ -54,10 +55,14 @@ def main() -> None:
         sys.exit(0 if rep["overall_ok"] else 1)
 
     if args.command == "setup-token":
-        from caspv_sdeleni.auth import get_or_create_setup_token
+        from caspv_sdeleni.auth import get_or_create_setup_token, get_setup_url
 
-        tok = get_or_create_setup_token()
-        print(tok if tok else "Aplikace je již inicializována (účet správce existuje).")
+        if args.url:
+            url = get_setup_url()
+            print(url if url else "Aplikace je již inicializována (účet správce existuje).")
+        else:
+            tok = get_or_create_setup_token()
+            print(tok if tok else "Aplikace je již inicializována (účet správce existuje).")
         sys.exit(0)
 
     if args.command == "serve":

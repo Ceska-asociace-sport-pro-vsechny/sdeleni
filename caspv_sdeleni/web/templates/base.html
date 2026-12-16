@@ -23,7 +23,7 @@
       <a href="/doctor" class="{% if active_nav == 'doctor' %}active{% endif %}">Zdraví</a>
       <form method="post" action="/logout" style="display:inline;">
         <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
-        <button type="submit" class="btn btn-sm">Odhlásit ({{ user.username }})</button>
+        <button type="submit" class="btn btn-sm">Odhlásit ({{ user.email or user.username }})</button>
       </form>
     </nav>
     {% endif %}

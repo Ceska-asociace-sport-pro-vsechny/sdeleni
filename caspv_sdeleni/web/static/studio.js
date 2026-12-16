@@ -81,4 +81,50 @@ function initDropzone() {
   });
 }
 
+function generateStrongPassword(inputId, btn) {
+  const inp = document.getElementById(inputId);
+  if (!inp || !window.crypto || !window.crypto.getRandomValues) return;
+  const words = [
+    "sokol", "beh", "hora", "louka", "les", "reka", "pole", "most",
+    "brana", "cesta", "strom", "kvet", "mrak", "vitr", "slunce", "hvezda",
+    "mesto", "zamek", "studna", "pramen", "skala", "stezka", "jitro", "vecer",
+    "jaro", "leto", "podzim", "zima", "kolo", "mic", "start", "cil"
+  ];
+  const buf = new Uint32Array(5);
+  window.crypto.getRandomValues(buf);
+  const picked = [];
+  for (let i = 0; i < 4; i++) {
+    picked.push(words[buf[i] % words.length]);
+  }
+  const num = 10 + (buf[4] % 90);
+  inp.value = picked.join("-") + "-" + num;
+  inp.type = "text";
+  if (btn) btn.textContent = "Vygenerováno (uložte v prohlížeči)";
+}
+
+function togglePasswordVisibility(inputId, btn) {
+  const inp = document.getElementById(inputId);
+  if (!inp) return;
+  const show = inp.type === "password";
+  inp.type = show ? "text" : "password";
+  if (btn) btn.textContent = show ? "Skrýt" : "Zobrazit";
+}
+
+function copyFieldText(inputId, btn) {
+  const inp = document.getElementById(inputId);
+  if (!inp) return;
+  inp.select();
+  inp.setSelectionRange(0, 99999);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(inp.value).catch(() => {});
+  } else {
+    try { document.execCommand("copy"); } catch (e) {}
+  }
+  if (btn) {
+    const orig = btn.textContent;
+    btn.textContent = "Zkopírováno";
+    setTimeout(() => { btn.textContent = orig; }, 1800);
+  }
+}
+
 document.addEventListener("DOMContentLoaded", initDropzone);

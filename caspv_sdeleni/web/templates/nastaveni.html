@@ -63,6 +63,76 @@
     <a href="/zaloha/stahnout" class="btn btn-accent">Stáhnout přenosnou zálohu (.tar.gz)</a>
 
     <hr />
+    <h2>Změna mého hesla</h2>
+    <p>Přihlašovací e-mail: <strong>{{ user.email or user.username }}</strong></p>
+    <form method="post" action="/nastaveni/heslo">
+      <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+      <div class="form-row">
+        <label for="my_new_password">Nové heslo (alespoň 12 znaků)</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input id="my_new_password" type="password" name="new_password" class="form-control" style="flex:1;min-width:200px;" minlength="12" required autocomplete="new-password" />
+          <button type="button" class="btn" onclick="generateStrongPassword('my_new_password', this)">Vygenerovat silné heslo</button>
+          <button type="button" class="btn" onclick="togglePasswordVisibility('my_new_password', this)">Zobrazit</button>
+        </div>
+      </div>
+      <div class="form-row">
+        <label for="my_new_password_confirm">Potvrzení nového hesla</label>
+        <input id="my_new_password_confirm" type="password" name="new_password_confirm" class="form-control" minlength="12" required autocomplete="new-password" />
+      </div>
+      <button type="submit" class="btn">Změnit heslo</button>
+    </form>
+
+    {% if user.role == 'admin' %}
+    <hr />
+    <h2>Správa uživatelů a předání přístupu</h2>
+    <p>Zadejte e-mail nového správce nebo redaktora. Systém mu pošle jednorázový aktivační odkaz (heslo si po kliknutí zvolí sám).</p>
+    <form method="post" action="/nastaveni/uzivatele/pozvat" style="margin-bottom:16px;">
+      <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+      <div class="grid-3">
+        <div class="form-row"><label>E-mail nového uživatele</label><input type="email" name="email" class="form-control" required placeholder="kolega@organizace.cz" /></div>
+        <div class="form-row"><label>Jméno a příjmení</label><input name="display_name" class="form-control" placeholder="Jan Novák" /></div>
+        <div class="form-row">
+          <label>Role</label>
+          <select name="role" class="form-control">
+            <option value="editor" selected>Redaktor (editor)</option>
+            <option value="chairman">Předseda (chairman)</option>
+            <option value="admin">Správce (admin)</option>
+          </select>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary">Vytvořit a poslat pozvánku</button>
+    </form>
+
+    <table>
+      <thead>
+        <tr><th>E-mail / Login</th><th>Jméno</th><th>Role</th><th>Stav</th><th>Akce</th></tr>
+      </thead>
+      <tbody>
+        {% for u in users_list %}
+        <tr>
+          <td>{{ u.email or u.username }}</td>
+          <td>{{ u.display_name }}</td>
+          <td>{{ u.role }}</td>
+          <td>{% if u.is_active %}<span class="badge badge-ok">Aktivní</span>{% else %}<span class="badge badge-warn">Neaktivní</span>{% endif %}</td>
+          <td>
+            {% if u.id != user.id %}
+            <form method="post" action="/nastaveni/uzivatele/stav" style="display:inline;">
+              <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+              <input type="hidden" name="target_user_id" value="{{ u.id }}" />
+              <input type="hidden" name="active" value="{{ 0 if u.is_active else 1 }}" />
+              <button type="submit" class="btn btn-sm">{{ 'Deaktivovat' if u.is_active else 'Aktivovat' }}</button>
+            </form>
+            {% else %}
+            <span style="color:var(--muted);font-size:0.82rem;">Váš účet</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    <hr />
     <h2>Sledované webové zdroje ({{ sources_count }})</h2>
     <p>Redakční weby lze upravit přímo zde v YAML souboru <code>config/zdroje_webu.yaml</code>.</p>
     <form method="post" action="/nastaveni/zdroje">

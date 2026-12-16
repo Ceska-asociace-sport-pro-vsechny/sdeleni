@@ -132,6 +132,20 @@ CREATE TABLE IF NOT EXISTS audit_log (
     action TEXT NOT NULL,
     detail_json TEXT NOT NULL DEFAULT '{}'
 );
+
+CREATE TABLE IF NOT EXISTS auth_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    token_hash TEXT UNIQUE NOT NULL,
+    purpose TEXT NOT NULL CHECK (purpose IN ('invite', 'magic_login')),
+    user_id INTEGER,
+    email TEXT NOT NULL,
+    display_name TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL DEFAULT 'editor',
+    expires_at_utc TEXT NOT NULL,
+    used_at_utc TEXT,
+    created_by TEXT NOT NULL DEFAULT 'system',
+    created_at_utc TEXT NOT NULL
+);
 """
 
 
@@ -430,3 +444,36 @@ def update_job(
 def list_issues(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     rows = conn.execute("SELECT * FROM issues ORDER BY issue DESC").fetchall()
     return [dict(r) for r in rows]
+
+
+def list_users(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        "SELECT id, username, display_name, email, role, is_active, created_at_utc FROM users ORDER BY id ASC"
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_user_by_login(conn: sqlite3.Connection, login_str: str) -> dict[str, Any] | None:
+    norm = (login_str or "").strip().lower()
+    if not norm:
+        return None
+    row = conn.execute(
+        "SELECT * FROM users WHERE is_active = 1 AND (LOWER(email) = ? OR LOWER(username) = ?) LIMIT 1",
+        (norm, norm),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def count_active_admins(conn: sqlite3.Connection) -> int:
+    row = conn.execute("SELECT COUNT(*) FROM users WHERE role = 'admin' AND is_active = 1").fetchone()
+    return int(row[0]) if row else 0
+
+
+def set_user_active(conn: sqlite3.Connection, user_id: int, is_active: bool) -> None:
+    conn.execute("UPDATE users SET is_active = ? WHERE id = ?", (1 if is_active else 0, int(user_id)))
+    conn.commit()
+
+
+def update_user_password(conn: sqlite3.Connection, user_id: int, password_hash: str) -> None:
+    conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (password_hash, int(user_id)))
+    conn.commit()

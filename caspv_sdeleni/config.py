@@ -258,6 +258,28 @@ def save_secrets(updates: dict[str, str], paths: RuntimePaths | None = None) -> 
         f.write(token)
 
 
+def delete_secret(key: str, paths: RuntimePaths | None = None) -> None:
+    """Odstraní konkrétní klíč ze zašifrovaného `/app/config/secrets.enc`."""
+    p = ensure_runtime_dirs(paths)
+    enc_path = p.config_dir / "secrets.enc"
+    if not enc_path.exists():
+        return
+    fernet = Fernet(get_or_create_master_key(p))
+    try:
+        loaded = json.loads(fernet.decrypt(enc_path.read_bytes()).decode("utf-8"))
+        if not isinstance(loaded, dict):
+            return
+    except InvalidToken:
+        return
+    if key not in loaded:
+        return
+    loaded.pop(key, None)
+    token = fernet.encrypt(json.dumps(loaded, ensure_ascii=False).encode("utf-8"))
+    fd = os.open(str(enc_path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(token)
+
+
 def load_config(paths: RuntimePaths | None = None) -> AppConfig:
     """Načte `config.yaml` s volitelným překrytím z proměnných prostředí."""
     p = seed_config_if_empty(paths)

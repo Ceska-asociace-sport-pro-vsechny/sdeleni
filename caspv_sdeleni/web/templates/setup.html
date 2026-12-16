@@ -2,34 +2,43 @@
 {% block content %}
 <div class="card" style="max-width:760px;margin:20px auto;">
   <h1>První spuštění – Průvodce nastavením Sdělení ČASPV</h1>
-  <p>Tento 5-krokový průvodce nastaví vaše redakční studio uvnitř kontejneru. Po uložení můžete kdykoli vše změnit v sekci <strong>Nastavení</strong>.</p>
+  <p>Tento průvodce nastaví vaše redakční studio uvnitř kontejneru. Po uložení můžete kdykoli vše změnit v sekci <strong>Nastavení</strong>.</p>
 
   <form method="post" action="/setup">
-    <div class="form-row">
-      <label for="setup_token">1. Jednorázový instalační token (z logu kontejneru nebo <code>caspv setup-token</code>)</label>
-      <input id="setup_token" name="setup_token" class="form-control" required placeholder="Zadejte instalační token" />
-    </div>
+    {% if not requires_token %}
+      <div class="alert alert-ok">
+        <strong>Soukromá síť ověřena:</strong> Přistupujete z důvěryhodné sítě – není potřeba opisovat žádný instalační token. Stačí zadat váš e-mail a zvolit heslo.
+      </div>
+    {% elif prefilled_token_ok %}
+      <input type="hidden" name="setup_token" value="{{ prefilled_token }}" />
+      <div class="alert alert-ok">
+        <strong>Instalační odkaz ověřen:</strong> Pokračujte zadáním vašeho e-mailu a hesla.
+      </div>
+    {% else %}
+      <div class="form-row">
+        <label for="setup_token">Jednorázový instalační token (z logu startu kontejneru nebo <code>caspv setup-token --url</code>)</label>
+        <input id="setup_token" name="setup_token" class="form-control" required placeholder="Zadejte instalační token nebo použijte klikací odkaz z logu" />
+      </div>
+    {% endif %}
 
     <hr />
-    <h3>Krok 1: Účet správce</h3>
+    <h3>Krok 1: Účet prvního správce (přihlašovacím jménem je váš e-mail)</h3>
     <div class="grid-2">
       <div class="form-row">
-        <label for="username">Uživatelské jméno</label>
-        <input id="username" name="username" class="form-control" value="admin" required />
+        <label for="admin_email">E-mail správce (přihlašovací jméno)</label>
+        <input id="admin_email" type="email" name="admin_email" class="form-control" required autofocus autocomplete="username" placeholder="jmeno@organizace.cz" />
       </div>
       <div class="form-row">
         <label for="display_name">Jméno a příjmení</label>
         <input id="display_name" name="display_name" class="form-control" value="Redakce ČASPV" required />
       </div>
     </div>
-    <div class="grid-2">
-      <div class="form-row">
-        <label for="admin_email">E-mail správce</label>
-        <input id="admin_email" type="email" name="admin_email" class="form-control" value="sekretariat@caspv.cz" required />
-      </div>
-      <div class="form-row">
-        <label for="password">Silné heslo (min. 8 znaků)</label>
-        <input id="password" type="password" name="password" class="form-control" minlength="8" required />
+    <div class="form-row">
+      <label for="setup_password">Heslo (alespoň 12 znaků – např. delší heslová fráze ze slov)</label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <input id="setup_password" type="password" name="password" class="form-control" style="flex:1;min-width:240px;" minlength="12" required autocomplete="new-password" placeholder="Alespoň 12 znaků nebo klikněte na Vygenerovat" />
+        <button type="button" class="btn" onclick="generateStrongPassword('setup_password', this)">Vygenerovat silné heslo</button>
+        <button type="button" class="btn" onclick="togglePasswordVisibility('setup_password', this)">Zobrazit</button>
       </div>
     </div>
 

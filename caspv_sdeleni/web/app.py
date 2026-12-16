@@ -7,6 +7,7 @@ import csv
 import io
 import json
 import logging
+import os
 import re
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -24,14 +25,24 @@ import yaml
 
 from caspv_sdeleni.auth import (
     SESSION_COOKIE_NAME,
+    activate_invited_user,
+    change_user_password,
     check_login_rate_limit,
+    consume_auth_token,
+    create_auth_token,
+    create_initial_admin,
     create_session_cookie,
-    create_user,
+    find_active_user_by_login,
     get_current_user,
     get_or_create_setup_token,
+    get_setup_url,
     is_initialized,
+    peek_auth_token,
     record_failed_login,
     require_user,
+    setup_requires_token,
+    toggle_user_status,
+    validate_new_password,
     verify_csrf,
     verify_password,
     verify_setup_token,
@@ -54,6 +65,7 @@ from caspv_sdeleni.db import (
     db_session,
     ensure_issue,
     list_issues,
+    list_users,
     log_audit,
     reconcile_unknown_deliveries,
     stage_ai_revision,
@@ -64,7 +76,7 @@ from caspv_sdeleni.db import (
 from caspv_sdeleni.doctor import run_doctor
 from caspv_sdeleni.harvester import harvest_local_podklady, harvest_web_sources
 from caspv_sdeleni.llm import LLMClient, build_word_diff_html
-from caspv_sdeleni.mail import build_mail_adapter
+from caspv_sdeleni.mail import OutboundEmail, build_mail_adapter
 from caspv_sdeleni.paths import ensure_runtime_dirs, get_paths
 from caspv_sdeleni.publisher import publish_issue
 from caspv_sdeleni.typography import format_issue_label, get_prague_tz
@@ -117,9 +129,9 @@ async def lifespan(_: FastAPI):
     seed_config_if_empty(p)
     with db_session(p.db_path):
         pass
-    setup_tok = get_or_create_setup_token(p)
-    if setup_tok:
-        logger.warning("=== PRVNÍ SPUŠTĚNÍ: Otevřete /setup a zadejte instalační token: %s ===", setup_tok)
+    setup_url = get_setup_url(p)
+    if setup_url:
+        logger.warning("=== PRVNÍ SPUŠTĚNÍ: Otevřete průvodce nastavením: %s ===", setup_url)
 
     cfg = load_config(p)
     _SCHEDULER = BackgroundScheduler(timezone=get_prague_tz(cfg.schedule.timezone))
@@ -179,6 +191,19 @@ def _auth_or_redirect(request: Request) -> dict[str, Any] | RedirectResponse:
     return user
 
 
+def _public_base_url(request: Request) -> str:
+    env_url = os.environ.get("CASPV_BASE_URL", "").strip().rstrip("/")
+    if env_url and "localhost" not in env_url and "127.0.0.1" not in env_url:
+        return env_url
+    return str(request.base_url).rstrip("/")
+
+
+def _no_leak_headers(resp: HTMLResponse) -> HTMLResponse:
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
 @app.get("/healthz")
 def healthz() -> JSONResponse:
     """Minimální neautentizovaný Docker HEALTHCHECK."""
@@ -186,19 +211,33 @@ def healthz() -> JSONResponse:
 
 
 @app.get("/setup", response_class=HTMLResponse)
-def setup_page(request: Request):
+def setup_page(request: Request, token: str = ""):
     p = get_paths()
     if is_initialized(p):
         return RedirectResponse("/login", status_code=303)
     get_or_create_setup_token(p)
-    return _render(request, "setup.html", {"title": "První nastavení", "cfg": load_config(p), "user": None})
+    req_tok = setup_requires_token(request)
+    prefilled_ok = bool(token.strip()) and verify_setup_token(token, p)
+    resp = _render(
+        request,
+        "setup.html",
+        {
+            "title": "První nastavení",
+            "cfg": load_config(p),
+            "user": None,
+            "requires_token": req_tok,
+            "prefilled_token": token.strip() if prefilled_ok else "",
+            "prefilled_token_ok": prefilled_ok,
+        },
+    )
+    return _no_leak_headers(resp)
 
 
 @app.post("/setup")
 def setup_submit(
     request: Request,
-    setup_token: str = Form(...),
-    username: str = Form(...),
+    setup_token: str = Form(""),
+    username: str = Form(""),
     display_name: str = Form(...),
     admin_email: str = Form(...),
     password: str = Form(...),
@@ -214,10 +253,16 @@ def setup_submit(
     p = get_paths()
     if is_initialized(p):
         return RedirectResponse("/login", status_code=303)
-    if not verify_setup_token(setup_token, p):
+
+    req_tok = setup_requires_token(request)
+    token_ok = verify_setup_token(setup_token, p) if setup_token.strip() else False
+    if req_tok and not token_ok:
         return _redirect("/setup", err="Neplatný jednorázový instalační token.")
-    if len(password) < 8:
-        return _redirect("/setup", err="Heslo musí mít alespoň 8 znaků.")
+
+    back_url = f"/setup?token={quote(setup_token.strip())}" if (req_tok and token_ok) else "/setup"
+    pw_err = validate_new_password(password, admin_email)
+    if pw_err:
+        return _redirect(back_url, err=pw_err)
 
     cfg = load_config(p)
     cfg.llm.provider = llm_provider.strip().lower()
@@ -231,7 +276,11 @@ def setup_submit(
     if llm_api_key.strip():
         save_secrets({"llm_api_key": llm_api_key.strip()}, p)
 
-    user = create_user(username, display_name, admin_email, password, role="admin", paths=p)
+    try:
+        user = create_initial_admin(admin_email, display_name, password, username=username, paths=p)
+    except ValueError:
+        return RedirectResponse("/login", status_code=303)
+
     with db_session(p.db_path) as conn:
         ensure_issue(conn, _current_issue_code(), initial_markdown=_sample_markdown())
 
@@ -250,18 +299,143 @@ def login_page(request: Request):
 
 
 @app.post("/login")
-def login_submit(request: Request, username: str = Form(...), password: str = Form(...)):
+def login_submit(
+    request: Request,
+    email: str = Form(""),
+    username: str = Form(""),
+    password: str = Form(...),
+):
     p = get_paths()
+    login_val = (email or username).strip().lower()
     client_ip = request.client.host if request.client else "unknown"
-    check_login_rate_limit(f"{client_ip}:{username.lower()}")
-    with db_session(p.db_path) as conn:
-        row = conn.execute("SELECT * FROM users WHERE username = ? AND is_active = 1", (username.strip().lower(),)).fetchone()
+    check_login_rate_limit(f"{client_ip}:{login_val}")
+    row = find_active_user_by_login(login_val, p)
     if not row or not verify_password(password, row["password_hash"]):
-        record_failed_login(f"{client_ip}:{username.lower()}")
-        return _redirect("/login", err="Neplatné uživatelské jméno nebo heslo.")
-    user = dict(row)
-    cookie_val = create_session_cookie(user, p)
+        record_failed_login(f"{client_ip}:{login_val}")
+        return _redirect("/login", err="Neplatný e-mail nebo heslo.")
+    cookie_val = create_session_cookie(row, p)
     resp = RedirectResponse("/", status_code=303)
+    resp.set_cookie(SESSION_COOKIE_NAME, cookie_val, httponly=True, samesite="lax")
+    return resp
+
+
+@app.post("/login/odkaz")
+def login_magic_request(request: Request, email: str = Form(...)):
+    p = get_paths()
+    clean_email = email.strip().lower()
+    client_ip = request.client.host if request.client else "unknown"
+    check_login_rate_limit(f"magic:{client_ip}:{clean_email}")
+    record_failed_login(f"magic:{client_ip}:{clean_email}")
+
+    user_row = find_active_user_by_login(clean_email, p)
+    if user_row:
+        raw_tok = create_auth_token(
+            purpose="magic_login",
+            email=user_row["email"],
+            display_name=user_row["display_name"],
+            role=user_row["role"],
+            user_id=user_row["id"],
+            created_by=user_row["email"],
+            ttl_minutes=15,
+            paths=p,
+        )
+        magic_url = f"{_public_base_url(request)}/prihlaseni-odkazem?token={quote(raw_tok)}"
+        cfg = load_config(p)
+        body = (
+            f"Dobrý den,\n\n"
+            f"požádal(a) jste o jednorázové přihlášení do Redakčního studia Sdělení ČASPV.\n"
+            f"Otevřete prosím tento odkaz (platný 15 minut pro jedno přihlášení):\n\n"
+            f"{magic_url}\n\n"
+            f"Pokud jste o přihlášení nežádal(a), tento e-mail jednoduše smažte.\n"
+        )
+        try:
+            build_mail_adapter(p).send_email(
+                OutboundEmail(
+                    from_address=cfg.editorial.from_address,
+                    to_address=user_row["email"],
+                    subject="Sdělení ČASPV – jednorázové přihlášení do studia",
+                    text_body=body,
+                ),
+                issue="system",
+            )
+        except Exception as exc:
+            logger.warning("Odeslání magic linku na %s selhalo: %s", user_row["email"], exc)
+
+    return _redirect(
+        "/login",
+        ok="Pokud účet s tímto e-mailem existuje, byl na něj odeslán jednorázový přihlašovací odkaz (platný 15 minut).",
+    )
+
+
+@app.get("/prihlaseni-odkazem", response_class=HTMLResponse)
+def magic_login_confirm_page(request: Request, token: str = ""):
+    p = get_paths()
+    tok_info = peek_auth_token(token, "magic_login", p)
+    resp = _render(
+        request,
+        "magic_confirm.html",
+        {"title": "Jednorázové přihlášení", "user": None, "token_info": tok_info, "raw_token": token.strip()},
+    )
+    return _no_leak_headers(resp)
+
+
+@app.post("/prihlaseni-odkazem")
+def magic_login_consume(request: Request, token: str = Form(...)):
+    p = get_paths()
+    tok_info = consume_auth_token(token, "magic_login", p)
+    if not tok_info:
+        return _redirect("/login", err="Jednorázový přihlašovací odkaz je neplatný nebo již vypršel.")
+    user_row = find_active_user_by_login(tok_info["email"], p)
+    if not user_row:
+        return _redirect("/login", err="Účet není aktivní nebo nebyl nalezen.")
+    with db_session(p.db_path) as conn:
+        log_audit(conn, user_row["email"], "USER_MAGIC_LOGIN", {"email": user_row["email"]})
+    cookie_val = create_session_cookie(user_row, p)
+    resp = _redirect("/", ok="Přihlášeno jednorázovým odkazem. Heslo si můžete kdykoli změnit v Nastavení.")
+    resp.set_cookie(SESSION_COOKIE_NAME, cookie_val, httponly=True, samesite="lax")
+    return resp
+
+
+@app.get("/aktivace", response_class=HTMLResponse)
+def activate_page(request: Request, token: str = ""):
+    p = get_paths()
+    tok_info = peek_auth_token(token, "invite", p)
+    resp = _render(
+        request,
+        "activate.html",
+        {"title": "Aktivace účtu", "user": None, "token_info": tok_info, "raw_token": token.strip()},
+    )
+    return _no_leak_headers(resp)
+
+
+@app.post("/aktivace")
+def activate_submit(
+    request: Request,
+    token: str = Form(...),
+    display_name: str = Form(...),
+    password: str = Form(...),
+):
+    p = get_paths()
+    peeked = peek_auth_token(token, "invite", p)
+    if not peeked:
+        return _redirect("/login", err="Aktivační odkaz je neplatný nebo vypršel.")
+    pw_err = validate_new_password(password, peeked["email"])
+    if pw_err:
+        return _redirect(f"/aktivace?token={quote(token.strip())}", err=pw_err)
+    consumed = consume_auth_token(token, "invite", p)
+    if not consumed:
+        return _redirect("/login", err="Aktivační odkaz již byl použit nebo vypršel.")
+
+    user = activate_invited_user(
+        email=consumed["email"],
+        display_name=display_name,
+        password=password,
+        role=consumed["role"],
+        actor=consumed["email"],
+        paths=p,
+    )
+    cookie_val = create_session_cookie(user, p)
+    resp = _redirect("/", ok="Účet byl aktivován a jste přihlášen(a) do Redakčního studia.")
     resp.set_cookie(SESSION_COOKIE_NAME, cookie_val, httponly=True, samesite="lax")
     return resp
 
@@ -751,11 +925,132 @@ def settings_page(request: Request):
     cfg = load_config(p)
     src_cfg = load_web_sources(p)
     src_yaml = (p.config_dir / "zdroje_webu.yaml").read_text(encoding="utf-8") if (p.config_dir / "zdroje_webu.yaml").exists() else ""
+    users_list: list[dict[str, Any]] = []
+    if auth_res.get("role") == "admin":
+        with db_session(p.db_path) as conn:
+            users_list = list_users(conn)
     return _render(
         request,
         "nastaveni.html",
-        {"user": auth_res, "active_nav": "nastaveni", "cfg": cfg, "sources_yaml": src_yaml, "sources_count": len(src_cfg.sources)},
+        {
+            "user": auth_res,
+            "active_nav": "nastaveni",
+            "cfg": cfg,
+            "sources_yaml": src_yaml,
+            "sources_count": len(src_cfg.sources),
+            "users_list": users_list,
+        },
     )
+
+
+@app.post("/nastaveni/heslo")
+def settings_change_password(
+    request: Request,
+    csrf_token: str = Form(...),
+    new_password: str = Form(...),
+    new_password_confirm: str = Form(...),
+):
+    user = require_user(request)
+    verify_csrf(request, user, csrf_token)
+    if new_password != new_password_confirm:
+        return _redirect("/nastaveni", err="Zadaná hesla se neshodují.")
+    pw_err = validate_new_password(new_password, user.get("email") or user.get("username") or "")
+    if pw_err:
+        return _redirect("/nastaveni", err=pw_err)
+    change_user_password(user["id"], new_password, actor=user.get("email") or user["username"], paths=get_paths())
+    return _redirect("/nastaveni", ok="Vaše heslo bylo změněno.")
+
+
+@app.post("/nastaveni/uzivatele/pozvat", response_class=HTMLResponse)
+def settings_invite_user(
+    request: Request,
+    csrf_token: str = Form(...),
+    email: str = Form(...),
+    display_name: str = Form(""),
+    role: str = Form("editor"),
+):
+    user = require_user(request, roles=("admin",))
+    verify_csrf(request, user, csrf_token)
+    clean_email = email.strip().lower()
+    if "@" not in clean_email or "." not in clean_email.split("@", 1)[-1]:
+        return _redirect("/nastaveni", err="Zadejte prosím platnou e-mailovou adresu.")
+    clean_role = role.strip().lower()
+    if clean_role not in ("admin", "editor", "chairman"):
+        clean_role = "editor"
+
+    p = get_paths()
+    cfg = load_config(p)
+    raw_tok = create_auth_token(
+        purpose="invite",
+        email=clean_email,
+        display_name=display_name.strip() or clean_email,
+        role=clean_role,
+        created_by=user.get("email") or user["username"],
+        ttl_minutes=24 * 60,
+        paths=p,
+    )
+    invite_url = f"{_public_base_url(request)}/aktivace?token={quote(raw_tok)}"
+    mail_sent = False
+    mail_note = ""
+    if cfg.mail.backend == "local_only":
+        mail_note = "zkušební režim na disk – nic se neposlalo přes internet"
+    try:
+        build_mail_adapter(p).send_email(
+            OutboundEmail(
+                from_address=cfg.editorial.from_address,
+                to_address=clean_email,
+                subject="Pozvánka do Redakčního studia Sdělení ČASPV",
+                text_body=(
+                    f"Dobrý den,\n\n"
+                    f"správce vám vytvořil přístup do Redakčního studia Sdělení ČASPV (role: {clean_role}).\n"
+                    f"Přihlašovacím jménem je tento váš e-mail ({clean_email}).\n\n"
+                    f"Klikněte prosím na následující jednorázový aktivační odkaz (platný 24 hodin) "
+                    f"a zvolte si vlastní heslo:\n\n{invite_url}\n"
+                ),
+            ),
+            issue="system",
+        )
+        if cfg.mail.backend != "local_only":
+            mail_sent = True
+    except Exception as exc:
+        mail_note = f"odeslání e-mailu selhalo: {exc}"
+
+    resp = _render(
+        request,
+        "invite_created.html",
+        {
+            "title": "Pozvánka vytvořena",
+            "user": user,
+            "active_nav": "nastaveni",
+            "invited_email": clean_email,
+            "invite_url": invite_url,
+            "mail_sent": mail_sent,
+            "mail_backend": cfg.mail.backend,
+            "mail_note": mail_note,
+        },
+    )
+    return _no_leak_headers(resp)
+
+
+@app.post("/nastaveni/uzivatele/stav")
+def settings_toggle_user_status(
+    request: Request,
+    csrf_token: str = Form(...),
+    target_user_id: int = Form(...),
+    active: int = Form(...),
+):
+    user = require_user(request, roles=("admin",))
+    verify_csrf(request, user, csrf_token)
+    err = toggle_user_status(
+        target_user_id=target_user_id,
+        new_active=bool(active),
+        current_user_id=user["id"],
+        actor=user.get("email") or user["username"],
+        paths=get_paths(),
+    )
+    if err:
+        return _redirect("/nastaveni", err=err)
+    return _redirect("/nastaveni", ok="Stav uživatelského účtu byl upraven.")
 
 
 @app.post("/nastaveni")
