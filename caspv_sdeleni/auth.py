@@ -10,6 +10,7 @@ import time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from urllib.parse import parse_qs, urlparse
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
@@ -154,7 +155,13 @@ def verify_setup_token(token: str, paths: RuntimePaths | None = None) -> bool:
     if is_initialized(p):
         return False
     expected = get_or_create_setup_token(p) or ""
-    return bool(expected) and bool(token.strip()) and secrets.compare_digest(token.strip(), expected)
+    candidate = (token or "").strip()
+    if "token=" in candidate:
+        parsed = urlparse(candidate)
+        qs_tok = parse_qs(parsed.query).get("token", [""])[0].strip()
+        if qs_tok:
+            candidate = qs_tok
+    return bool(expected) and bool(candidate) and secrets.compare_digest(candidate, expected)
 
 
 def create_initial_admin(

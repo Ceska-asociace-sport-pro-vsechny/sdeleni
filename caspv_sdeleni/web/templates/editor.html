@@ -32,6 +32,10 @@
 
     <form method="post" action="/vydani/{{ issue }}/ulozit">
       <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+      <div class="form-row" style="margin-bottom:8px;">
+        <label for="compiled_by">Číslo sestavil/a (uvedeno v zápatí PDF, DOCX, Webu i e-mailu)</label>
+        <input id="compiled_by" name="compiled_by" class="form-control" value="{{ row.compiled_by or user.display_name }}" placeholder="Jméno redaktora (prázdné = v zápatí neuvádět)" />
+      </div>
       <textarea id="md-editor" name="markdown" class="editor-area">{{ row.current_markdown }}</textarea>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
         <button type="submit" class="btn btn-primary">Uložit text a přesázet PDF + DOCX</button>

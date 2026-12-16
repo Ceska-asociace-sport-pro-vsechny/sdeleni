@@ -88,7 +88,7 @@ def test_web_studio_end_to_end(isolated_env):
     tok = get_or_create_setup_token(p)
     assert tok
 
-    assert __version__ == "2.4"
+    assert __version__ == "2.5"
 
     with TestClient(app) as client:
         # 1. Unauthenticated /healthz
@@ -491,3 +491,49 @@ def test_watched_sources_page_and_two_roles(isolated_env):
         )
         assert ok_del.status_code == 303 and "ok=" in ok_del.headers["location"]
         assert len(load_web_sources(p).sources) == 74
+
+
+def test_editor_compiled_by_and_setup_url_token_paste(isolated_env):
+    from pathlib import Path
+    from caspv_sdeleni.auth import verify_setup_token
+
+    p = get_paths()
+    tok = get_or_create_setup_token(p)
+    assert tok
+    assert verify_setup_token(f"https://example.org/setup?token={tok}", p) is True
+
+    with TestClient(app) as client:
+        ok_setup = client.post(
+            "/setup",
+            headers={"X-Forwarded-For": "203.0.113.10"},
+            data={
+                "setup_token": f"https://example.org/setup?token={tok}",
+                "display_name": "Jan Redaktor",
+                "admin_email": "jan@example.org",
+                "password": "sokol-beh-hora-louka-42",
+                "mail_backend": "local_only",
+                "greeting": "Pohyb je život!",
+                "signature_name": "Václav Šercl",
+                "signature_role": "předseda ČASPV",
+            },
+            follow_redirects=False,
+        )
+        assert ok_setup.status_code == 303 and "/?ok=" in ok_setup.headers["location"]
+
+        ed = client.get("/vydani/2027_06")
+        assert ed.status_code == 200
+        assert 'name="compiled_by"' in ed.text
+        csrf = _extract_csrf(ed.text)
+
+        md = (p.config_dir / "vzor_sdeleni.md").read_text(encoding="utf-8")
+        save_r = client.post(
+            "/vydani/2027_06/ulozit",
+            data={"csrf_token": csrf, "markdown": md, "compiled_by": "Jan Redaktor"},
+            follow_redirects=False,
+        )
+        assert save_r.status_code == 303 and "ok=" in save_r.headers["location"]
+        with db_session(p.db_path) as conn:
+            row = ensure_issue(conn, "2027_06")
+            assert row["compiled_by"] == "Jan Redaktor"
+        web_html = (p.vydani_dir / "2027_06" / "Web_Sdeleni_CASPV_2027_06.html").read_text(encoding="utf-8")
+        assert "Jan Redaktor" in web_html

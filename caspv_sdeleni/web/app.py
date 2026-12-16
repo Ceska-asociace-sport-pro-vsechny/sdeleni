@@ -83,6 +83,7 @@ from caspv_sdeleni.db import (
     list_users,
     log_audit,
     reconcile_unknown_deliveries,
+    resolve_user_display_name,
     stage_ai_revision,
     summarize_issue_llm_usage,
     update_issue_markdown,
@@ -679,8 +680,14 @@ def _bg_generate_issue(job_id: str, issue: str, actor: str) -> None:
                 update_job(conn, job_id, "RUNNING", 75, "LLM klíč není nastaven – používám šablonu a ukládám podklady…")
 
             row = ensure_issue(conn, issue)
+            if not (row.get("compiled_by") or "").strip():
+                ed_name = resolve_user_display_name(conn, actor)
+                if ed_name:
+                    conn.execute("UPDATE issues SET compiled_by = ? WHERE issue = ?", (ed_name, issue))
+                    conn.commit()
+                    row = ensure_issue(conn, issue)
             update_job(conn, job_id, "RUNNING", 88, "Sázím PDF/UA, DOCX, Web HTML5 a e-mail…")
-            publish_issue(issue, row["current_markdown"], approved=False, cfg=cfg, paths=p)
+            publish_issue(issue, row["current_markdown"], approved=False, cfg=cfg, paths=p, compiled_by=row.get("compiled_by", ""))
             update_job(conn, job_id, "COMPLETED", 100, "Hotovo – návrh i všechny formáty jsou připraveny.", {"issue": issue})
     except Exception as exc:
         with db_session(p.db_path) as conn:
@@ -926,14 +933,34 @@ def editor_page(request: Request, issue: str):
 
 
 @app.post("/vydani/{issue}/ulozit")
-def editor_save(request: Request, issue: str, csrf_token: str = Form(...), markdown: str = Form(...)):
+def editor_save(
+    request: Request,
+    issue: str,
+    csrf_token: str = Form(...),
+    markdown: str = Form(...),
+    compiled_by: str = Form(""),
+):
     user = require_user(request)
     verify_csrf(request, user, csrf_token)
     p = get_paths()
     cfg = load_config(p)
     with db_session(p.db_path) as conn:
-        updated = update_issue_markdown(conn, issue, markdown, author=user["username"], note="Ruční uložení v editoru")
-    publish_issue(issue, updated["current_markdown"], approved=False, cfg=cfg, paths=p)
+        updated = update_issue_markdown(
+            conn,
+            issue,
+            markdown,
+            author=user["username"],
+            note="Ruční uložení v editoru",
+            compiled_by=compiled_by,
+        )
+    publish_issue(
+        issue,
+        updated["current_markdown"],
+        approved=False,
+        cfg=cfg,
+        paths=p,
+        compiled_by=updated.get("compiled_by", ""),
+    )
     return _redirect(f"/vydani/{issue}", ok="Text uložen a PDF/DOCX/Web/E-mail přesázeny.")
 
 

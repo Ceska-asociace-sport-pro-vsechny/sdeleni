@@ -27,7 +27,7 @@
         margin-bottom: 6pt;
       }
       @bottom-left {
-        content: "{{ org.name }} • {{ org.address }}";
+        content: "{{ org.name }}{% if compiled_by_css %} • Sestavil/a: {{ compiled_by_css }}{% else %} • {{ org.address }}{% endif %}";
         font-family: "{{ pdf_font }}", "Liberation Sans", "DejaVu Sans", sans-serif;
         font-size: 7.5pt;
         color: #556575;
@@ -199,6 +199,13 @@
       width: 52pt;
       height: 52pt;
     }
+    .doc-colophon {
+      margin-top: 14pt;
+      padding-top: 6pt;
+      border-top: 0.75pt solid #D4DFEC;
+      font-size: 8pt;
+      color: #556575;
+    }
   </style>
 </head>
 <body>
@@ -265,5 +272,9 @@
     {% endfor %}
   </section>
   {% endfor %}
+  <footer class="doc-colophon">
+    <strong>{{ org.name }}</strong> • {{ org.address }} • IČO {{ org.ico }}
+    {% if compiled_by %}<br />Číslo sestavil/a: <strong>{{ compiled_by }}</strong>{% endif %}
+  </footer>
 </body>
 </html>

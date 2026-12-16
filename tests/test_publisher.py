@@ -54,3 +54,29 @@ def test_publish_all_four_formats(isolated_env):
     assert len(doc.tables) >= 1
     cell_runs = [r for r in doc.tables[0].rows[1].cells[0].paragraphs[0].runs if r.font.size]
     assert cell_runs and cell_runs[0].font.size.pt == 9.5
+
+
+def test_publish_includes_compiled_by_in_all_four_footers(isolated_env):
+    from pypdf import PdfReader
+
+    p = get_paths()
+    cfg = load_config(p)
+    md = (p.config_dir / "vzor_sdeleni.md").read_text(encoding="utf-8")
+
+    manifest = publish_issue("2027_07", md, approved=True, cfg=cfg, paths=p, compiled_by="Jana Redaktorka")
+    assert manifest["compiled_by"] == "Jana Redaktorka"
+
+    pdf_txt = "\n".join(page.extract_text() or "" for page in PdfReader(manifest["pdf_path"]).pages)
+    assert "Jana Redaktorka" in pdf_txt
+
+    doc = Document(manifest["docx_path"])
+    assert doc.core_properties.author == "Jana Redaktorka"
+    assert "Jana Redaktorka" in doc.sections[0].footer.paragraphs[0].text
+
+    web_html = Path(manifest["web_path"]).read_text(encoding="utf-8")
+    assert "Číslo sestavil/a:" in web_html and "Jana Redaktorka" in web_html
+
+    email_html = Path(manifest["email_html_path"]).read_text(encoding="utf-8")
+    assert "Jana Redaktorka" in email_html
+    assert "Číslo sestavil/a:" in (p.vydani_dir / "2027_07" / "5A_KASPV_email.txt").read_text(encoding="utf-8")
+    assert "Jana Redaktorka" in (p.vydani_dir / "2027_07" / "5B_Boldem_email.txt").read_text(encoding="utf-8")

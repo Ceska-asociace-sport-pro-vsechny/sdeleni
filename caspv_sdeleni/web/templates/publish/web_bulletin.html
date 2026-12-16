@@ -264,6 +264,7 @@
 
   <footer class="site-footer">
     {{ org.name }} • {{ org.address }} • IČO {{ org.ico }} • <a href="{{ org.web_url }}">{{ org.web_url }}</a>
+    {% if compiled_by %}<br />Číslo sestavil/a: <strong>{{ compiled_by }}</strong>{% endif %}
   </footer>
 
   <script>

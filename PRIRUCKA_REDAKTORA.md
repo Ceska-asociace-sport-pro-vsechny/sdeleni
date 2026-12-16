@@ -1,4 +1,4 @@
-# Příručka redaktora – Sdělení ČASPV 2.4
+# Příručka redaktora – Sdělení ČASPV 2.5
 
 Vítejte v webovém **Redakčním studiu Sdělení ČASPV**. Vše ovládáte jednoduše v internetovém prohlížeči bez znalosti programování nebo příkazové řádky.
 
@@ -26,7 +26,7 @@ V horním menu klikněte na **Sledované zdroje**:
 1. V záložce **Editor a náhled** máte vlevo text Sdělení s tlačítky pro tučné písmo, nadpisy a odkazy, vpravo okamžitý náhled vysázeného **PDF**, **Webu**, **E-mailu** i **Auditu rozporů**.
 2. **Ověření jedním klikem:** Tlačítka `[Zdroj #N]` pod editorem ukážou přesnou větu a odkaz z původního podkladu, odkud AI informaci převzalo. (Při tisku a rozesílce se tyto interní značky samy schovají.)
 3. **Úpravy pomocí AI bez rizika:** Do políčka pod editorem napište česky, co chcete změnit (např. *„Doplň termín 20. 2. a zkrať zprávu o grantech“*), a zvolte akci. AI nejprve ukáže barevné srovnání změn nahoře – vy rozhodnete tlačítkem **Přijmout** nebo **Zahodit**.
-4. Po každé úpravě klikněte na **„Uložit text a přesázet PDF + DOCX“** a zkontrolujte živé PDF vpravo.
+4. Po každé úpravě klikněte na **„Uložit text a přesázet PDF + DOCX“** a zkontrolujte živé PDF vpravo. Nad editorem můžete upravit i pole **Číslo sestavil/a** – jméno redaktora se automaticky propíše do zápatí PDF, DOCX, Webu i e-mailu.
 5. V pravém panelu na záložce **Audit rozporů** se kdykoli můžete vrátit ke starší uložené verzi jediným kliknutím.
 
 ## 3B. Přímý chat s AI Redaktorem a AI Správcem (`AI Asistent`)

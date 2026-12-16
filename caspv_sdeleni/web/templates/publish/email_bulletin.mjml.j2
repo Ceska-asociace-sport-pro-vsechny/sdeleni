@@ -122,6 +122,7 @@
     <mj-section background-color="#F4F7FB" padding="14px 24px">
       <mj-column>
         <mj-text font-size="12px" color="#506070" line-height="1.5" padding="0">
+          {% if compiled_by %}Číslo sestavil/a: <strong>{{ compiled_by }}</strong><br />{% endif %}
           <strong>{{ org.name }}</strong> • {{ org.address }} • IČO {{ org.ico }}<br />
           Web: <a href="{{ org.web_url }}" style="color:{{ accent_color }};">{{ org.web_url }}</a> • E-mail: <a href="mailto:{{ org.secretariat_email }}" style="color:{{ accent_color }};">{{ org.secretariat_email }}</a><br />
           {% if include_unsubscribe %}

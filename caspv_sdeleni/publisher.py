@@ -23,7 +23,7 @@ from docx.shared import Cm, Pt, RGBColor
 from pypdf import PdfReader
 
 from caspv_sdeleni.config import AppConfig, load_config
-from caspv_sdeleni.db import db_session, ensure_issue
+from caspv_sdeleni.db import db_session, ensure_issue, resolve_issue_compiled_by
 from caspv_sdeleni.paths import RuntimePaths, ensure_runtime_dirs, get_paths
 from caspv_sdeleni.typography import (
     ROLE_TAG_RE,
@@ -37,6 +37,10 @@ from caspv_sdeleni.typography import (
 
 
 LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
+
+
+def _css_string_escape(text: str) -> str:
+    return (text or "").replace("\\", "\\\\").replace('"', '\\"').replace("\r", " ").replace("\n", " ").strip()
 
 
 def _extract_first_url(text: str) -> tuple[str, str]:
@@ -340,6 +344,7 @@ def _build_docx(
     out_docx: Path,
     cfg: AppConfig,
     paths: RuntimePaths,
+    compiled_by: str = "",
 ) -> None:
     """Vytvoří čistý editovatelný DOCX pro kraje KASPV (s opraveným 9,5pt písmem tabulek)."""
     doc = Document()
@@ -361,8 +366,20 @@ def _build_docx(
         lang_el.set(qn("w:val"), "cs-CZ")
         rPrDefault[0].append(lang_el)
 
-    doc.core_properties.author = cfg.organization.name
+    doc.core_properties.author = compiled_by or cfg.organization.name
     doc.core_properties.title = f"Sdělení {cfg.organization.short_name} – {format_issue_label(issue)}"
+
+    footer_p = section.footer.paragraphs[0]
+    footer_p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    footer_txt = (
+        f"{cfg.organization.name} • Číslo sestavil/a: {compiled_by}"
+        if compiled_by
+        else f"{cfg.organization.name} • {cfg.organization.address}"
+    )
+    fr = footer_p.add_run(footer_txt)
+    fr.font.name = cfg.pdf.font_family
+    fr.font.size = Pt(8.5)
+    fr.font.color.rgb = RGBColor(0x55, 0x65, 0x75)
 
     # Hlavička s logem
     logo_path = paths.assets_dir / "logo_caspv.png"
@@ -449,7 +466,13 @@ def _build_docx(
     doc.save(str(out_docx))
 
 
-def _build_plain_email(issue: str, parsed: dict[str, Any], cfg: AppConfig, include_unsubscribe: bool) -> str:
+def _build_plain_email(
+    issue: str,
+    parsed: dict[str, Any],
+    cfg: AppConfig,
+    include_unsubscribe: bool,
+    compiled_by: str = "",
+) -> str:
     _, _, issue_label, _, issue_gen, _ = parse_issue_parts(issue)
     adj_nom = issue_gen[:-3] + "é" if issue_gen.endswith("ého") else "aktuální"
     lines = [
@@ -479,6 +502,11 @@ def _build_plain_email(issue: str, parsed: dict[str, Any], cfg: AppConfig, inclu
             "",
             cfg.editorial.signature_name,
             cfg.editorial.signature_role,
+            *(
+                [f"Číslo sestavil/a: {compiled_by}"]
+                if compiled_by
+                else []
+            ),
             f"{cfg.organization.name} | {cfg.organization.address} | {cfg.organization.web_url}",
         ]
     )
@@ -493,12 +521,24 @@ def publish_issue(
     approved: bool = False,
     cfg: AppConfig | None = None,
     paths: RuntimePaths | None = None,
+    compiled_by: str | None = None,
 ) -> dict[str, Any]:
     """Vygeneruje z Markdownu všechny 4 paralelní výstupy (PDF/UA, DOCX, Web HTML5, E-mail HTML+TXT)."""
     p = ensure_runtime_dirs(paths or get_paths())
     c = cfg or load_config(p)
     out_dir = p.vydani_dir / issue
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    if compiled_by is not None:
+        eff_compiled_by = compiled_by.strip()
+    else:
+        eff_compiled_by = ""
+        if p.db_path.exists():
+            try:
+                with db_session(p.db_path) as conn:
+                    eff_compiled_by = resolve_issue_compiled_by(conn, issue)
+            except Exception:
+                eff_compiled_by = ""
 
     _, _, issue_label, issue_upper, issue_gen, issue_loc = parse_issue_parts(issue)
     parsed = parse_markdown_to_sections(md_text)
@@ -525,6 +565,8 @@ def publish_issue(
         logo_uri=logo_file.as_uri() if logo_file.exists() else "",
         qr_uri=qr_file.as_uri() if qr_file.exists() else "",
         sections=parsed["sections"],
+        compiled_by=eff_compiled_by,
+        compiled_by_css=_css_string_escape(eff_compiled_by),
     )
     pdf_path = out_dir / f"Sdeleni_CASPV_{issue}.pdf"
     fetcher = _safe_local_url_fetcher_factory([p.assets_dir])
@@ -536,7 +578,7 @@ def publish_issue(
 
     # 2. Editovatelný DOCX pro kraje
     docx_path = out_dir / f"Sdeleni_CASPV_{issue}.docx"
-    _build_docx(issue, md_text, docx_path, c, p)
+    _build_docx(issue, md_text, docx_path, c, p, compiled_by=eff_compiled_by)
 
     # 3. Mobilní Web HTML5 (WCAG 2.2 AA)
     web_html = env.get_template("publish/web_bulletin.html").render(
@@ -547,6 +589,7 @@ def publish_issue(
         sections=parsed["sections"],
         pdf_download_url=f"/vydani/{issue}/soubor/pdf",
         docx_download_url=f"/vydani/{issue}/soubor/docx",
+        compiled_by=eff_compiled_by,
     )
     web_path = out_dir / f"Web_Sdeleni_CASPV_{issue}.html"
     web_path.write_text(web_html, encoding="utf-8")
@@ -573,6 +616,7 @@ def publish_issue(
             greeting=c.editorial.greeting,
             signature_name=c.editorial.signature_name,
             signature_role=c.editorial.signature_role,
+            compiled_by=eff_compiled_by,
             include_unsubscribe=include_unsub,
             unsubscribe_placeholder="{{unsubscribeUrl}}",
         )
@@ -587,8 +631,8 @@ def publish_issue(
     email_preview_path = out_dir / "email_preview.html"
     email_preview_path.write_text(email_preview_html, encoding="utf-8")
 
-    txt_5a = _build_plain_email(issue, parsed, c, include_unsubscribe=False)
-    txt_5b = _build_plain_email(issue, parsed, c, include_unsubscribe=True)
+    txt_5a = _build_plain_email(issue, parsed, c, include_unsubscribe=False, compiled_by=eff_compiled_by)
+    txt_5b = _build_plain_email(issue, parsed, c, include_unsubscribe=True, compiled_by=eff_compiled_by)
     (out_dir / "5A_KASPV_email.txt").write_text(txt_5a, encoding="utf-8")
     (out_dir / "5B_Boldem_email.txt").write_text(txt_5b, encoding="utf-8")
 
@@ -599,6 +643,7 @@ def publish_issue(
     manifest = {
         "issue": issue,
         "approved": approved,
+        "compiled_by": eff_compiled_by,
         "subject": subject,
         "pdf_path": str(pdf_path),
         "pdf_pages": pdf_pages,

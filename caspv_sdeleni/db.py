@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS issues (
     grants_markdown TEXT NOT NULL DEFAULT '',
     highlights_json TEXT NOT NULL DEFAULT '[]',
     discrepancies_json TEXT NOT NULL DEFAULT '[]',
+    compiled_by TEXT NOT NULL DEFAULT '',
     updated_at_utc TEXT NOT NULL
 );
 
@@ -200,6 +201,9 @@ def open_db(db_path: Path | None = None) -> sqlite3.Connection:
     conn.execute("PRAGMA busy_timeout=30000;")
     conn.execute("PRAGMA foreign_keys=ON;")
     conn.executescript(SCHEMA_SQL)
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(issues)").fetchall()}
+    if "compiled_by" not in cols:
+        conn.execute("ALTER TABLE issues ADD COLUMN compiled_by TEXT NOT NULL DEFAULT ''")
     conn.execute("UPDATE users SET role = 'editor' WHERE role = 'chairman'")
     conn.commit()
     return conn
@@ -248,17 +252,57 @@ def ensure_issue(conn: sqlite3.Connection, issue: str, initial_markdown: str = "
     return dict(conn.execute("SELECT * FROM issues WHERE issue = ?", (issue,)).fetchone())
 
 
+def resolve_user_display_name(conn: sqlite3.Connection, actor: str) -> str:
+    clean = (actor or "").strip()
+    if not clean or clean.lower() in ("system", "scheduler", "auto"):
+        return ""
+    low = clean.lower()
+    row = conn.execute(
+        "SELECT display_name FROM users WHERE LOWER(username) = ? OR LOWER(email) = ? LIMIT 1",
+        (low, low),
+    ).fetchone()
+    if row and (row["display_name"] or "").strip():
+        return str(row["display_name"]).strip()
+    return clean
+
+
+def resolve_issue_compiled_by(conn: sqlite3.Connection, issue: str) -> str:
+    row = conn.execute("SELECT compiled_by FROM issues WHERE issue = ?", (issue,)).fetchone()
+    if row and (row["compiled_by"] or "").strip():
+        return str(row["compiled_by"]).strip()
+    rev = conn.execute(
+        """
+        SELECT author FROM issue_revisions
+         WHERE issue = ?
+           AND LOWER(TRIM(author)) NOT IN ('', 'system', 'scheduler', 'auto')
+         ORDER BY id DESC LIMIT 1
+        """,
+        (issue,),
+    ).fetchone()
+    if rev:
+        return resolve_user_display_name(conn, rev["author"])
+    return ""
+
+
 def update_issue_markdown(
     conn: sqlite3.Connection,
     issue: str,
     markdown: str,
     author: str,
     note: str = "Ruční úprava",
+    compiled_by: str | None = None,
 ) -> dict[str, Any]:
     """Uloží novou revizi Markdownu a při změně automaticky zneplatní předchozí schválení."""
     existing = ensure_issue(conn, issue)
     new_sha = sha256_text(markdown)
     now = now_utc_iso()
+
+    if compiled_by is not None:
+        eff_compiled_by = compiled_by.strip()
+    elif (existing.get("compiled_by") or "").strip():
+        eff_compiled_by = str(existing["compiled_by"]).strip()
+    else:
+        eff_compiled_by = resolve_user_display_name(conn, author)
 
     # Tvrdá pojistka: jakákoli úprava po schválení vrací stav zpět do DRAFT a ruší schvalovací hash
     new_status = existing["status"]
@@ -281,10 +325,11 @@ def update_issue_markdown(
                approved_sha256 = ?,
                approved_by = ?,
                approved_at_utc = ?,
+               compiled_by = ?,
                updated_at_utc = ?
          WHERE issue = ?
         """,
-        (markdown, new_sha, new_status, approved_sha, approved_by, approved_at, now, issue),
+        (markdown, new_sha, new_status, approved_sha, approved_by, approved_at, eff_compiled_by, now, issue),
     )
     if existing["current_sha256"] != new_sha:
         conn.execute(
