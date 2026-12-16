@@ -1,4 +1,4 @@
-"""Společné izolované prostředí testů pro Sdělení ČASPV 2.2."""
+"""Společné izolované prostředí testů pro Sdělení ČASPV 2.3."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+import yaml
 
 
 STUDIO_ROOT = Path(__file__).resolve().parent.parent
@@ -21,15 +22,13 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     shutil.copytree(
         STUDIO_ROOT / "config",
         cfg_dir,
-        ignore=shutil.ignore_patterns(".master.key", "secrets.enc", "adresy_rozesilky.csv", "*.bak"),
+        ignore=shutil.ignore_patterns(".master.key", "secrets.enc", "adresy_rozesilky.csv", "config.yaml", "*.bak"),
     )
-    # Unit testy běží bezpečně offline v local_only režimu, přestože výchozí produkční config používá smtp_imap
-    cfg_yaml = cfg_dir / "config.yaml"
-    if cfg_yaml.exists():
-        cfg_yaml.write_text(
-            cfg_yaml.read_text(encoding="utf-8").replace('backend: "smtp_imap"', 'backend: "local_only"'),
-            encoding="utf-8",
-        )
+    # Unit testy používají čistou výchozí konfiguraci s bezpečným offline backendem local_only
+    from caspv_sdeleni.config import AppConfig, MailConfig
+
+    default_cfg = AppConfig(mail=MailConfig(backend="local_only")).model_dump(by_alias=True)
+    (cfg_dir / "config.yaml").write_text(yaml.safe_dump(default_cfg, allow_unicode=True, sort_keys=False), encoding="utf-8")
     shutil.copytree(STUDIO_ROOT / "assets", assets_dir)
     (data_dir / "podklady").mkdir(parents=True, exist_ok=True)
     (data_dir / "vydani").mkdir(parents=True, exist_ok=True)

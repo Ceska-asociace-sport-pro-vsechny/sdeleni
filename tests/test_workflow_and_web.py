@@ -88,7 +88,7 @@ def test_web_studio_end_to_end(isolated_env):
     tok = get_or_create_setup_token(p)
     assert tok
 
-    assert __version__ == "2.2"
+    assert __version__ == "2.3"
 
     with TestClient(app) as client:
         # 1. Unauthenticated /healthz
