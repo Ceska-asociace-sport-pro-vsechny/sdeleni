@@ -1,0 +1,37 @@
+{% if m.role == 'assistant' and m.meta %}
+  {% if (show_open_editor_btn and m.meta.applied_bulletin) or (m.meta.applied_bulletin and m.meta.rollback_rev_id) or m.meta.updated_fields or m.meta.updated_rule_file %}
+  <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center;">
+    {% if show_open_editor_btn and m.meta.applied_bulletin %}
+    <a href="/vydani/{{ m.meta.issue or issue }}" class="btn btn-sm btn-accent">Otevřít upravený Editor &amp; PDF</a>
+    {% endif %}
+    {% if m.meta.applied_bulletin and m.meta.rollback_rev_id %}
+    <form method="post" action="/vydani/{{ m.meta.issue or issue }}/obnovit-revizi" style="display:inline;">
+      <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+      <input type="hidden" name="rev_id" value="{{ m.meta.rollback_rev_id }}" />
+      <button type="submit" class="btn btn-sm">Vrátit předchozí revizi</button>
+    </form>
+    {% endif %}
+    {% if m.meta.updated_fields %}
+    <span class="badge badge-ok">Změněno nastavení: {{ m.meta.updated_fields|join(", ") }}</span>
+    {% endif %}
+    {% if m.meta.updated_rule_file %}
+    <span class="badge badge-ok">Upravena pravidla: {{ m.meta.updated_rule_file }}</span>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if m.meta.needs_code_change and m.meta.code_change_request %}
+  <div style="margin-top:10px;padding:10px 12px;background:#EEF4FA;border:1px solid #B7CEE6;border-left:4px solid var(--navy);border-radius:8px;">
+    <div style="font-size:0.84rem;color:var(--navy);font-weight:700;margin-bottom:4px;">Požadavek vyžaduje úpravu šablony nebo kódu (AI Správce)</div>
+    <div style="font-size:0.86rem;margin-bottom:8px;white-space:pre-wrap;">{{ m.meta.code_change_request }}</div>
+    <form method="post" action="/asistent/spravce" class="ai-busy-form" data-busy-text="AI Správce navrhuje úpravu kódu a spouští testy v pískovišti">
+      <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+      <input type="hidden" name="prompt" value="{{ m.meta.code_change_request }}" />
+      <button type="submit" class="btn btn-sm btn-primary">Předat AI Správci a připravit návrh opravy kódu &rarr;</button>
+      <div class="ai-busy-banner" style="display:none;margin-top:8px;" role="status" aria-live="polite">
+        <span class="ai-spinner" aria-hidden="true"></span>
+        <span class="ai-busy-label">AI Správce pracuje…</span>
+      </div>
+    </form>
+  </div>
+  {% endif %}
+{% endif %}

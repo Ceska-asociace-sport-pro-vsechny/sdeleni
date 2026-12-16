@@ -44,26 +44,11 @@
       </div>
     </form>
 
-    <hr />
-    <h3>Řízené AI úpravy (vytvoří návrh do srovnání, nepřepíše váš text)</h3>
-    <form method="post" action="/vydani/{{ issue }}/ai-uprava" class="ai-busy-form" data-busy-text="AI právě připravuje návrh úprav do srovnání">
-      <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
-      <div class="form-row">
-        <label for="custom_note">Co konkrétně chcete upravit nebo doplnit?</label>
-        <input id="custom_note" name="custom_note" class="form-control" placeholder="Např. doplň termín schůze VV 18. 1., zkrať část o dotacích..." />
-        <p style="font-size:0.82rem;color:var(--muted);margin:4px 0 0 0;">Tento box upravuje text Sdělení (vzhled PDF nebo programu umí měnit AI Správce v záložce <a href="/asistent?mode=sysadmin&issue={{ issue }}">AI Asistent</a>).</p>
-      </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <button type="submit" name="action_key" value="doplnit_podklady" class="btn btn-sm">Upravit dle poznámky / podkladů</button>
-        <button type="submit" name="action_key" value="zkraceni" class="btn btn-sm">Zkrátit (Smart Brevity)</button>
-        <button type="submit" name="action_key" value="spolkovy_ton" class="btn btn-sm">Spolkový tón ČASPV</button>
-        <button type="submit" name="action_key" value="kontrola_terminu" class="btn btn-sm">Zkontrolovat termíny a částky</button>
-      </div>
-      <div id="ai-guided-status" class="ai-busy-banner" style="display:none;margin-top:10px;" role="status" aria-live="polite">
-        <span class="ai-spinner" aria-hidden="true"></span>
-        <span class="ai-busy-label">AI právě zpracovává váš pokyn…</span>
-      </div>
-    </form>
+    <p style="font-size:0.85rem;color:var(--muted);margin:10px 0 0 0;">
+      Veškeré AI úpravy textu i předávání technických požadavků AI Správci probíhají v pravém panelu
+      <button type="button" class="btn btn-sm" style="margin-left:4px;" onclick="switchPreviewTab('chat', document.getElementById('tab-btn-chat'))">AI Redaktor (Chat)</button>
+      s uloženou historií konverzace.
+    </p>
 
     {% if citations %}
     <hr />
@@ -99,13 +84,13 @@
     </div>
 
     <div id="pane-pdf" class="preview-pane" {% if active_tab != 'pdf' %}style="display:none;"{% endif %}>
-      <iframe class="preview-frame" src="/vydani/{{ issue }}/soubor/pdf?inline=1&v={{ row.current_sha256[:8] }}" title="Náhled PDF"></iframe>
+      <iframe class="preview-frame" src="/vydani/{{ issue }}/soubor/pdf?inline=1&v={{ preview_ver }}" title="Náhled PDF"></iframe>
     </div>
     <div id="pane-web" class="preview-pane" {% if active_tab != 'web' %}style="display:none;"{% endif %}>
-      <iframe class="preview-frame" src="/vydani/{{ issue }}/soubor/web?inline=1&v={{ row.current_sha256[:8] }}" title="Náhled Web HTML5"></iframe>
+      <iframe class="preview-frame" src="/vydani/{{ issue }}/soubor/web?inline=1&v={{ preview_ver }}" title="Náhled Web HTML5"></iframe>
     </div>
     <div id="pane-email" class="preview-pane" {% if active_tab != 'email' %}style="display:none;"{% endif %}>
-      <iframe class="preview-frame" src="/vydani/{{ issue }}/soubor/email_preview?inline=1&v={{ row.current_sha256[:8] }}" title="Náhled e-mailu"></iframe>
+      <iframe class="preview-frame" src="/vydani/{{ issue }}/soubor/email_preview?inline=1&v={{ preview_ver }}" title="Náhled e-mailu"></iframe>
     </div>
     <div id="pane-audit" class="preview-pane" {% if active_tab != 'audit' %}style="display:none;"{% endif %}>
       <h3>Interní audit a rozpory (CoVe)</h3>
@@ -147,16 +132,12 @@
         <div style="padding:8px 10px;border-radius:8px;background:{{ '#E8F1FC' if m.role == 'user' else '#FFFFFF' }};border:1px solid var(--border);">
           <div style="font-size:0.78rem;color:var(--muted);margin-bottom:3px;"><strong>{{ m.author }}</strong> &middot; {{ m.created_at_utc[:16].replace("T", " ") }}</div>
           <div style="white-space:pre-wrap;font-size:0.9rem;">{{ m.content }}</div>
-          {% if m.role == 'assistant' and m.meta and m.meta.applied_bulletin and m.meta.rollback_rev_id %}
-          <form method="post" action="/vydani/{{ m.meta.issue or issue }}/obnovit-revizi" style="margin-top:6px;">
-            <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
-            <input type="hidden" name="rev_id" value="{{ m.meta.rollback_rev_id }}" />
-            <button type="submit" class="btn btn-sm">Vrátit předchozí revizi</button>
-          </form>
-          {% endif %}
+          {% set show_open_editor_btn = false %}
+          {% include "_ai_message_meta.html" %}
         </div>
         {% endfor %}
       </div>
+      {% include "_ai_quick_prompts.html" %}
       <form method="post" action="/asistent/redaktor" class="ai-chat-form">
         <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
         <input type="hidden" name="issue" value="{{ issue }}" />

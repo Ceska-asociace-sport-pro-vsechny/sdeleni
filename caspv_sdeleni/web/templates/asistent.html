@@ -50,30 +50,13 @@
         <strong>{{ m.author }}</strong> &middot; {{ m.created_at_utc[:16].replace("T", " ") }}
       </div>
       <div style="white-space:pre-wrap;">{{ m.content }}</div>
-      {% if m.role == 'assistant' and m.meta %}
-        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;">
-          {% if m.meta.applied_bulletin %}
-          <a href="/vydani/{{ m.meta.issue or issue }}" class="btn btn-sm btn-accent">Otevřít upravený Editor &amp; PDF</a>
-          {% if m.meta.rollback_rev_id %}
-          <form method="post" action="/vydani/{{ m.meta.issue or issue }}/obnovit-revizi" style="display:inline;">
-            <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
-            <input type="hidden" name="rev_id" value="{{ m.meta.rollback_rev_id }}" />
-            <button type="submit" class="btn btn-sm">Vrátit předchozí revizi</button>
-          </form>
-          {% endif %}
-          {% endif %}
-          {% if m.meta.updated_fields %}
-          <span class="badge badge-ok">Změněno nastavení: {{ m.meta.updated_fields|join(", ") }}</span>
-          {% endif %}
-          {% if m.meta.updated_rule_file %}
-          <span class="badge badge-ok">Upravena pravidla: {{ m.meta.updated_rule_file }}</span>
-          {% endif %}
-        </div>
-      {% endif %}
+      {% set show_open_editor_btn = true %}
+      {% include "_ai_message_meta.html" %}
     </div>
     {% endfor %}
   </div>
 
+  {% include "_ai_quick_prompts.html" %}
   <form method="post" action="/asistent/redaktor" class="ai-chat-form">
     <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
     <input type="hidden" name="issue" value="{{ issue }}" />

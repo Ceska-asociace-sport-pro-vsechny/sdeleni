@@ -71,6 +71,7 @@ from caspv_sdeleni.config import (
 )
 from caspv_sdeleni.db import (
     accept_or_reject_staging,
+    add_assistant_message,
     check_global_unknown_delivery,
     clear_assistant_messages,
     count_pending_code_proposals,
@@ -971,6 +972,13 @@ def sources_remove(
     return _redirect("/zdroje", ok=f"Sledovaný zdroj {removed.key} byl odebrán.")
 
 
+def _preview_version(row: dict[str, Any], pdf_file: Path) -> str:
+    """Vrátí cache-busting token složený z otisku textu a mtime vygenerovaného PDF."""
+    sha_part = (row.get("current_sha256") or "")[:8]
+    mtime = int(pdf_file.stat().st_mtime) if pdf_file.exists() else 0
+    return f"{sha_part}-{mtime}"
+
+
 @app.get("/vydani/{issue}", response_class=HTMLResponse)
 def editor_page(request: Request, issue: str, tab: str = ""):
     auth_res = _auth_or_redirect(request)
@@ -986,7 +994,7 @@ def editor_page(request: Request, issue: str, tab: str = ""):
         ed_msgs = list_assistant_messages(conn, "editor", limit=30)
     pdf_file = p.vydani_dir / issue / f"Sdeleni_CASPV_{issue}.pdf"
     if not pdf_file.exists():
-        publish_issue(issue, row["current_markdown"], approved=False, cfg=cfg, paths=p)
+        publish_issue(issue, row["current_markdown"], approved=False, cfg=cfg, paths=p, compiled_by=row.get("compiled_by", ""))
     diff_html = build_word_diff_html(row["current_markdown"], row["staging_markdown"]) if row.get("staging_markdown") else ""
     return _render(
         request,
@@ -1001,6 +1009,7 @@ def editor_page(request: Request, issue: str, tab: str = ""):
             "diff_html": diff_html,
             "editor_messages": ed_msgs,
             "active_tab": active_tab,
+            "preview_ver": _preview_version(row, pdf_file),
         },
     )
 
@@ -1062,21 +1071,46 @@ def editor_ai_revise(
 ):
     user = require_user(request)
     verify_csrf(request, user, csrf_token)
+    actor = user.get("email") or user["username"]
     p = get_paths()
     cfg = load_config(p)
     try:
         with db_session(p.db_path) as conn:
             row = ensure_issue(conn, issue)
+            prompt_parts = [f"[Řízená úprava: {action_key}]"]
+            if custom_note.strip():
+                prompt_parts.append(custom_note.strip())
+            add_assistant_message(conn, "editor", "user", actor, "\n".join(prompt_parts), issue=issue)
             llm = LLMClient(cfg, paths=p)
             res = llm.revise_with_action(conn, issue, row["current_markdown"], action_key, custom_note)
+            findings_txt = "; ".join(str(f).strip() for f in res.findings if str(f).strip())
             if not res.corrected_bulletin_markdown.strip():
-                return _redirect(f"/vydani/{issue}", ok="AI nenašlo nutnost změn.")
+                reply_txt = findings_txt or "AI nenašlo nutnost změn v textu."
+                add_assistant_message(
+                    conn,
+                    "editor",
+                    "assistant",
+                    "AI Redaktor (řízená úprava)",
+                    reply_txt,
+                    issue=issue,
+                    meta={"issue": issue, "action_key": action_key, "applied_bulletin": False},
+                )
+                return _redirect(f"/vydani/{issue}", ok=reply_txt[:220])
             stage_ai_revision(
                 conn,
                 issue,
                 res.corrected_bulletin_markdown,
-                summary="; ".join(res.findings) or f"Akce: {action_key}",
+                summary=findings_txt or f"Akce: {action_key}",
                 model_label=f"{cfg.llm.provider}/{cfg.llm.model}",
+            )
+            add_assistant_message(
+                conn,
+                "editor",
+                "assistant",
+                "AI Redaktor (řízená úprava)",
+                findings_txt or f"Připraven návrh úpravy do srovnání ({action_key}).",
+                issue=issue,
+                meta={"issue": issue, "action_key": action_key, "staged": True},
             )
         return _redirect(f"/vydani/{issue}", ok="Návrh AI je připraven v porovnání nahoře.")
     except Exception as exc:
@@ -1118,7 +1152,14 @@ def download_issue_artifact(request: Request, issue: str, kind: str, inline: int
     if not fpath.exists():
         raise HTTPException(status_code=404, detail="Soubor ještě nebyl vygenerován.")
     disp = "inline" if inline else "attachment"
-    return FileResponse(path=str(fpath), media_type=media, headers={"Content-Disposition": f'{disp}; filename="{fpath.name}"'})
+    return FileResponse(
+        path=str(fpath),
+        media_type=media,
+        headers={
+            "Content-Disposition": f'{disp}; filename="{fpath.name}"',
+            "Cache-Control": "no-store, no-cache, must-revalidate",
+        },
+    )
 
 
 @app.get("/vydani/{issue}/rozesilka", response_class=HTMLResponse)
@@ -1679,12 +1720,13 @@ def assistant_editor_chat(
         meta = res.get("meta") or {}
         if wants_json:
             updated_markdown = ""
-            new_sha = ""
-            if meta.get("applied_bulletin"):
-                with db_session(p.db_path) as conn:
-                    row = ensure_issue(conn, clean_issue)
+            with db_session(p.db_path) as conn:
+                row = ensure_issue(conn, clean_issue)
+                new_sha = (row.get("current_sha256") or "")[:8]
+                if meta.get("applied_bulletin"):
                     updated_markdown = row.get("current_markdown") or ""
-                    new_sha = (row.get("current_sha256") or "")[:8]
+                pdf_file = p.vydani_dir / clean_issue / f"Sdeleni_CASPV_{clean_issue}.pdf"
+                preview_ver = _preview_version(row, pdf_file)
             return JSONResponse(
                 {
                     "ok": True,
@@ -1692,6 +1734,7 @@ def assistant_editor_chat(
                     "meta": meta,
                     "updated_markdown": updated_markdown,
                     "new_sha": new_sha,
+                    "preview_ver": preview_ver,
                 }
             )
         if meta.get("applied_bulletin"):

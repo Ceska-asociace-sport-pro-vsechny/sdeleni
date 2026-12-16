@@ -21,8 +21,8 @@ from caspv_sdeleni.assistant import (
 )
 from caspv_sdeleni.auth import activate_invited_user, create_initial_admin
 from caspv_sdeleni.config import load_config, save_secrets
-from caspv_sdeleni.db import db_session, ensure_issue, get_code_proposal
-from caspv_sdeleni.llm import LLMClient
+from caspv_sdeleni.db import db_session, ensure_issue, get_code_proposal, list_assistant_messages
+from caspv_sdeleni.llm import CriticResponse, LLMClient
 from caspv_sdeleni.paths import get_paths
 from caspv_sdeleni.web.app import app
 
@@ -185,3 +185,99 @@ def test_ai_sysadmin_auto_rollback_on_syntax_error(assistant_env: Path, monkeypa
     assert app_res["ok"] is False
     # Původní soubor zůstal po auto-rollbacku zcela neporušen
     assert init_file.read_text(encoding="utf-8") == orig
+
+
+def test_ai_editor_handoff_to_sysadmin_chat_ui_and_cache_headers(assistant_env: Path, monkeypatch: pytest.MonkeyPatch):
+    p = get_paths()
+    create_initial_admin("admin@example.org", "Správce", "silne-admin-heslo-2026", paths=p)
+    with db_session(p.db_path) as conn:
+        ensure_issue(conn, "2027_06", "### Sdělení ČASPV\n\nÚvodní text.\n")
+
+    def fake_handoff(self, conn, issue, phase, system_prefix, user_content, model_cls):
+        assert "NEMÁŠ přístup k HTML/CSS šablonám PDF" in system_prefix
+        return EditorAssistantOutput(
+            reply_cs="Text jsem doladil a požadavek na hlavičku PDF připravil pro AI Správce.",
+            updated_bulletin_markdown="### Sdělení ČASPV\n\nSváteční úvodní text.\n",
+            needs_code_change=True,
+            code_change_request="Uprav v pdf_bulletin.html hlavičku první stránky tak, aby nadpis nepřekrýval logo.",
+        )
+
+    monkeypatch.setattr(LLMClient, "_call_structured", fake_handoff)
+
+    res = run_editor_assistant("2027_06", "Dej tomu nádech Vánoc a posuň logo v PDF", actor="admin@example.org", paths=p)
+    assert res["ok"] is True
+    assert res["meta"]["needs_code_change"] is True
+    assert "pdf_bulletin.html" in res["meta"]["code_change_request"]
+
+    with db_session(p.db_path) as conn:
+        msgs = list_assistant_messages(conn, "editor", limit=10)
+        assert len(msgs) == 2
+        assert msgs[-1]["meta"]["needs_code_change"] is True
+        assert "pdf_bulletin.html" in msgs[-1]["meta"]["code_change_request"]
+
+    with TestClient(app) as client:
+        r_login = client.post("/login", data={"email": "admin@example.org", "password": "silne-admin-heslo-2026"}, follow_redirects=False)
+        assert r_login.status_code == 303
+
+        ed_page = client.get("/vydani/2027_06?tab=chat")
+        assert ed_page.status_code == 200
+        assert "ai-quick-prompt-btn" in ed_page.text
+        assert 'action="/asistent/spravce"' in ed_page.text
+        assert 'action="/vydani/2027_06/ai-uprava"' not in ed_page.text
+        csrf = ed_page.text.split('name="csrf_token" value="', 1)[1].split('"', 1)[0]
+
+        asst_page = client.get("/asistent?mode=editor&issue=2027_06")
+        assert asst_page.status_code == 200
+        assert "ai-quick-prompt-btn" in asst_page.text
+        assert 'action="/asistent/spravce"' in asst_page.text
+
+        pdf_resp = client.get("/vydani/2027_06/soubor/pdf?inline=1")
+        assert pdf_resp.status_code == 200
+        assert "no-store" in pdf_resp.headers.get("cache-control", "")
+
+        chat_json = client.post(
+            "/asistent/redaktor",
+            data={"csrf_token": csrf, "issue": "2027_06", "prompt": "Ještě oprav logo v PDF"},
+            headers={"Accept": "application/json"},
+        )
+        assert chat_json.status_code == 200
+        payload = chat_json.json()
+        assert payload["ok"] is True
+        assert payload["meta"]["needs_code_change"] is True
+        assert "pdf_bulletin.html" in payload["meta"]["code_change_request"]
+        assert payload["preview_ver"]
+
+
+def test_legacy_ai_uprava_logs_history_and_findings(assistant_env: Path, monkeypatch: pytest.MonkeyPatch):
+    p = get_paths()
+    create_initial_admin("admin@example.org", "Správce", "silne-admin-heslo-2026", paths=p)
+    with db_session(p.db_path) as conn:
+        ensure_issue(conn, "2027_07", "### Sdělení ČASPV\n\nText bez změny.\n")
+
+    def fake_no_md_change(self, conn, issue, current_markdown, action_key, custom_note="", feedback_items=None):
+        return CriticResponse(
+            approved_without_changes=True,
+            findings=["Vzhled loga v hlavičce vyžaduje úpravu PDF šablony u AI Správce."],
+            corrected_bulletin_markdown="",
+        )
+
+    monkeypatch.setattr(LLMClient, "revise_with_action", fake_no_md_change)
+
+    with TestClient(app) as client:
+        client.post("/login", data={"email": "admin@example.org", "password": "silne-admin-heslo-2026"})
+        ed_page = client.get("/vydani/2027_07")
+        csrf = ed_page.text.split('name="csrf_token" value="', 1)[1].split('"', 1)[0]
+
+        resp = client.post(
+            "/vydani/2027_07/ai-uprava",
+            data={"csrf_token": csrf, "action_key": "doplnit_podklady", "custom_note": "Nadpis leze do loga"},
+            follow_redirects=False,
+        )
+        assert resp.status_code == 303
+        assert "Vzhled" in resp.headers["location"]
+
+    with db_session(p.db_path) as conn:
+        msgs = list_assistant_messages(conn, "editor", limit=10)
+        assert len(msgs) == 2
+        assert "Nadpis leze do loga" in msgs[0]["content"]
+        assert "AI Správce" in msgs[1]["content"]

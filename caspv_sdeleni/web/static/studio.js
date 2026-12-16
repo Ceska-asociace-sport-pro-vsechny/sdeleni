@@ -289,21 +289,208 @@ function _appendChatBubble(logEl, authorLabel, text, isUser) {
   return { wrap, body };
 }
 
+function attachAiBusyForm(form) {
+  if (!form || form.getAttribute("data-busy-bound") === "1") return;
+  form.setAttribute("data-busy-bound", "1");
+  let lastClickedBtn = null;
+  form.querySelectorAll('button[type="submit"], input[type="submit"]').forEach((btn) => {
+    btn.addEventListener("click", () => {
+      lastClickedBtn = btn;
+    });
+  });
+  form.addEventListener("submit", (ev) => {
+    const submitter = ev.submitter || lastClickedBtn;
+    if (submitter && submitter.name) {
+      let hidden = form.querySelector('input[type="hidden"][data-busy-submitter="1"]');
+      if (!hidden) {
+        hidden = document.createElement("input");
+        hidden.type = "hidden";
+        hidden.setAttribute("data-busy-submitter", "1");
+        form.appendChild(hidden);
+      }
+      hidden.name = submitter.name;
+      hidden.value = submitter.value || "";
+    }
+    form.querySelectorAll('button[type="submit"], input[type="submit"]').forEach((b) => {
+      b.disabled = true;
+    });
+    const banner = form.querySelector(".ai-busy-banner");
+    const label = form.querySelector(".ai-busy-label");
+    const baseText = form.getAttribute("data-busy-text") || "AI právě zpracovává váš požadavek";
+    if (banner) banner.style.display = "flex";
+    let sec = 0;
+    if (label) label.textContent = baseText + "… (" + sec + " s)";
+    window.setInterval(() => {
+      sec += 1;
+      if (label) label.textContent = baseText + "… (" + sec + " s)";
+    }, 1000);
+  });
+}
+
+function _appendChatMeta(bubbleWrap, meta, form) {
+  if (!bubbleWrap || !meta) return;
+  const csrfEl = form ? form.querySelector('input[name="csrf_token"]') : null;
+  const issueEl = form ? form.querySelector('input[name="issue"]') : null;
+  const csrfVal = csrfEl ? csrfEl.value : "";
+  const issueVal = (meta.issue || (issueEl ? issueEl.value : "") || "").trim();
+
+  const hasActions =
+    (meta.applied_bulletin && meta.rollback_rev_id) ||
+    (Array.isArray(meta.updated_fields) && meta.updated_fields.length > 0) ||
+    Boolean(meta.updated_rule_file);
+
+  if (hasActions) {
+    const row = document.createElement("div");
+    row.style.display = "flex";
+    row.style.flexWrap = "wrap";
+    row.style.gap = "8px";
+    row.style.marginTop = "8px";
+    row.style.alignItems = "center";
+
+    if (meta.applied_bulletin && meta.rollback_rev_id && issueVal) {
+      const rbForm = document.createElement("form");
+      rbForm.method = "post";
+      rbForm.action = "/vydani/" + encodeURIComponent(issueVal) + "/obnovit-revizi";
+      rbForm.style.display = "inline";
+
+      const inpCsrf = document.createElement("input");
+      inpCsrf.type = "hidden";
+      inpCsrf.name = "csrf_token";
+      inpCsrf.value = csrfVal;
+      rbForm.appendChild(inpCsrf);
+
+      const inpRev = document.createElement("input");
+      inpRev.type = "hidden";
+      inpRev.name = "rev_id";
+      inpRev.value = String(meta.rollback_rev_id);
+      rbForm.appendChild(inpRev);
+
+      const rbBtn = document.createElement("button");
+      rbBtn.type = "submit";
+      rbBtn.className = "btn btn-sm";
+      rbBtn.textContent = "Vrátit předchozí revizi";
+      rbForm.appendChild(rbBtn);
+      row.appendChild(rbForm);
+    }
+
+    if (Array.isArray(meta.updated_fields) && meta.updated_fields.length > 0) {
+      const bFields = document.createElement("span");
+      bFields.className = "badge badge-ok";
+      bFields.textContent = "Změněno nastavení: " + meta.updated_fields.join(", ");
+      row.appendChild(bFields);
+    }
+
+    if (meta.updated_rule_file) {
+      const bRule = document.createElement("span");
+      bRule.className = "badge badge-ok";
+      bRule.textContent = "Upravena pravidla: " + meta.updated_rule_file;
+      row.appendChild(bRule);
+    }
+    bubbleWrap.appendChild(row);
+  }
+
+  if (meta.needs_code_change && meta.code_change_request) {
+    const box = document.createElement("div");
+    box.style.marginTop = "10px";
+    box.style.padding = "10px 12px";
+    box.style.background = "#EEF4FA";
+    box.style.border = "1px solid #B7CEE6";
+    box.style.borderLeft = "4px solid var(--navy)";
+    box.style.borderRadius = "8px";
+
+    const title = document.createElement("div");
+    title.style.fontSize = "0.84rem";
+    title.style.color = "var(--navy)";
+    title.style.fontWeight = "700";
+    title.style.marginBottom = "4px";
+    title.textContent = "Požadavek vyžaduje úpravu šablony nebo kódu (AI Správce)";
+    box.appendChild(title);
+
+    const req = document.createElement("div");
+    req.style.fontSize = "0.86rem";
+    req.style.marginBottom = "8px";
+    req.style.whiteSpace = "pre-wrap";
+    req.textContent = String(meta.code_change_request);
+    box.appendChild(req);
+
+    const hf = document.createElement("form");
+    hf.method = "post";
+    hf.action = "/asistent/spravce";
+    hf.className = "ai-busy-form";
+    hf.setAttribute("data-busy-text", "AI Správce navrhuje úpravu kódu a spouští testy v pískovišti");
+
+    const hCsrf = document.createElement("input");
+    hCsrf.type = "hidden";
+    hCsrf.name = "csrf_token";
+    hCsrf.value = csrfVal;
+    hf.appendChild(hCsrf);
+
+    const hPrompt = document.createElement("input");
+    hPrompt.type = "hidden";
+    hPrompt.name = "prompt";
+    hPrompt.value = String(meta.code_change_request);
+    hf.appendChild(hPrompt);
+
+    const hBtn = document.createElement("button");
+    hBtn.type = "submit";
+    hBtn.className = "btn btn-sm btn-primary";
+    hBtn.textContent = "Předat AI Správci a připravit návrh opravy kódu →";
+    hf.appendChild(hBtn);
+
+    const banner = document.createElement("div");
+    banner.className = "ai-busy-banner";
+    banner.style.display = "none";
+    banner.style.marginTop = "8px";
+    banner.setAttribute("role", "status");
+    banner.setAttribute("aria-live", "polite");
+
+    const spin = document.createElement("span");
+    spin.className = "ai-spinner";
+    spin.setAttribute("aria-hidden", "true");
+    banner.appendChild(spin);
+
+    const lbl = document.createElement("span");
+    lbl.className = "ai-busy-label";
+    lbl.textContent = "AI Správce pracuje…";
+    banner.appendChild(lbl);
+    hf.appendChild(banner);
+
+    attachAiBusyForm(hf);
+    box.appendChild(hf);
+    bubbleWrap.appendChild(box);
+  }
+}
+
 function initAiChatComposers() {
   document.querySelectorAll("form.ai-chat-form").forEach((form) => {
     const ta = form.querySelector('textarea[name="prompt"]');
     const btn = form.querySelector('button[type="submit"]');
+    const scope = form.parentElement || document;
+    let inFlight = false;
+
     if (ta) {
       ta.addEventListener("keydown", (ev) => {
         if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
           ev.preventDefault();
-          if (ta.value.trim()) {
+          if (!inFlight && ta.value.trim()) {
             if (typeof form.requestSubmit === "function") form.requestSubmit();
             else form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
           }
         }
       });
     }
+
+    scope.querySelectorAll(".ai-quick-prompt-btn").forEach((qBtn) => {
+      qBtn.addEventListener("click", () => {
+        if (inFlight || !ta) return;
+        const preset = (qBtn.getAttribute("data-prompt") || "").trim();
+        if (!preset) return;
+        const existing = ta.value.trim();
+        ta.value = existing ? preset + "\n\nDoplňující pokyn redaktora: " + existing : preset;
+        if (typeof form.requestSubmit === "function") form.requestSubmit();
+        else form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+      });
+    });
 
     const logEl = form.parentElement ? form.parentElement.querySelector(".ai-chat-log") : null;
     if (!logEl || typeof window.fetch !== "function" || typeof window.FormData !== "function") {
@@ -316,7 +503,6 @@ function initAiChatComposers() {
       return;
     }
 
-    let inFlight = false;
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       if (inFlight) return;
@@ -328,7 +514,26 @@ function initAiChatComposers() {
       logEl.querySelectorAll(":scope > p").forEach((p) => p.remove());
 
       _appendChatBubble(logEl, "Vy", promptText, true);
-      const typingBubble = _appendChatBubble(logEl, "AI Redaktor", "AI píše…", false);
+      const typingBubble = _appendChatBubble(logEl, "AI Redaktor", "", false);
+      typingBubble.body.innerHTML = "";
+      const waitWrap = document.createElement("span");
+      waitWrap.style.display = "inline-flex";
+      waitWrap.style.alignItems = "center";
+      waitWrap.style.gap = "8px";
+      const waitSpin = document.createElement("span");
+      waitSpin.className = "ai-spinner";
+      waitSpin.setAttribute("aria-hidden", "true");
+      const waitLabel = document.createElement("span");
+      let waitSec = 0;
+      waitLabel.textContent = "AI píše… (0 s)";
+      waitWrap.appendChild(waitSpin);
+      waitWrap.appendChild(waitLabel);
+      typingBubble.body.appendChild(waitWrap);
+
+      const waitTimer = window.setInterval(() => {
+        waitSec += 1;
+        waitLabel.textContent = "AI píše… (" + waitSec + " s)";
+      }, 1000);
 
       const origBtnText = btn ? btn.textContent : "";
       inFlight = true;
@@ -344,28 +549,33 @@ function initAiChatComposers() {
           body: fd,
         });
         const data = await resp.json();
+        typingBubble.body.innerHTML = "";
         if (!resp.ok || !data.ok) {
           typingBubble.body.textContent = data.error || "Chyba při komunikaci s AI Redaktorem.";
           typingBubble.wrap.style.borderColor = "#DC2626";
           typingBubble.wrap.style.background = "#FEECEC";
         } else {
           typingBubble.body.textContent = data.reply || "Hotovo.";
+          _appendChatMeta(typingBubble.wrap, data.meta || {}, form);
           const mdArea = document.getElementById("md-editor");
+          const ver = data.preview_ver || data.new_sha;
           if (data.meta && data.meta.applied_bulletin && mdArea && data.updated_markdown) {
             mdArea.value = data.updated_markdown;
             ["#pane-pdf iframe", "#pane-web iframe", "#pane-email iframe"].forEach((sel) => {
               const fr = document.querySelector(sel);
-              if (fr && fr.src && data.new_sha) {
-                fr.src = fr.src.replace(/([?&]v=)[^&]*/, "$1" + encodeURIComponent(data.new_sha));
+              if (fr && fr.src && ver) {
+                fr.src = fr.src.replace(/([?&]v=)[^&]*/, "$1" + encodeURIComponent(ver));
               }
             });
           }
         }
       } catch (err) {
+        typingBubble.body.innerHTML = "";
         typingBubble.body.textContent = "Nepodařilo se spojit se serverem.";
         typingBubble.wrap.style.borderColor = "#DC2626";
         typingBubble.wrap.style.background = "#FEECEC";
       } finally {
+        window.clearInterval(waitTimer);
         inFlight = false;
         if (btn) {
           btn.disabled = false;
@@ -379,41 +589,7 @@ function initAiChatComposers() {
 }
 
 function initAiBusyForms() {
-  document.querySelectorAll("form.ai-busy-form").forEach((form) => {
-    let lastClickedBtn = null;
-    form.querySelectorAll('button[type="submit"], input[type="submit"]').forEach((btn) => {
-      btn.addEventListener("click", () => {
-        lastClickedBtn = btn;
-      });
-    });
-    form.addEventListener("submit", (ev) => {
-      const submitter = ev.submitter || lastClickedBtn;
-      if (submitter && submitter.name) {
-        let hidden = form.querySelector('input[type="hidden"][data-busy-submitter="1"]');
-        if (!hidden) {
-          hidden = document.createElement("input");
-          hidden.type = "hidden";
-          hidden.setAttribute("data-busy-submitter", "1");
-          form.appendChild(hidden);
-        }
-        hidden.name = submitter.name;
-        hidden.value = submitter.value || "";
-      }
-      form.querySelectorAll('button[type="submit"], input[type="submit"]').forEach((b) => {
-        b.disabled = true;
-      });
-      const banner = form.querySelector(".ai-busy-banner");
-      const label = form.querySelector(".ai-busy-label");
-      const baseText = form.getAttribute("data-busy-text") || "AI právě zpracovává váš požadavek";
-      if (banner) banner.style.display = "flex";
-      let sec = 0;
-      if (label) label.textContent = baseText + "… (" + sec + " s)";
-      window.setInterval(() => {
-        sec += 1;
-        if (label) label.textContent = baseText + "… (" + sec + " s)";
-      }, 1000);
-    });
-  });
+  document.querySelectorAll("form.ai-busy-form").forEach((form) => attachAiBusyForm(form));
 }
 
 document.addEventListener("DOMContentLoaded", () => {
