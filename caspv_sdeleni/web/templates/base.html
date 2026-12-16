@@ -16,6 +16,7 @@
     <nav class="nav-links" aria-label="Hlavní navigace">
       <a href="/" class="{% if active_nav == 'dashboard' %}active{% endif %}">Přehled</a>
       <a href="/podklady" class="{% if active_nav == 'podklady' %}active{% endif %}">Podklady</a>
+      <a href="/zdroje" class="{% if active_nav == 'zdroje' %}active{% endif %}">Sledované zdroje</a>
       <a href="/vydani/{{ current_issue|default('2027_01') }}" class="{% if active_nav == 'editor' %}active{% endif %}">Editor a náhled</a>
       <a href="/asistent?issue={{ current_issue|default('2027_01') }}" class="{% if active_nav == 'asistent' %}active{% endif %}">AI Asistent{% if pending_proposals_count %} ({{ pending_proposals_count }}){% endif %}</a>
       <a href="/vydani/{{ current_issue|default('2027_01') }}/rozesilka" class="{% if active_nav == 'rozesilka' %}active{% endif %}">Rozesílka</a>

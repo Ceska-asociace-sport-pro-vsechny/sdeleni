@@ -110,9 +110,8 @@
         <div class="form-row">
           <label>Role</label>
           <select name="role" class="form-control">
-            <option value="editor" selected>Redaktor (editor)</option>
-            <option value="chairman">Předseda (chairman)</option>
-            <option value="admin">Správce (admin)</option>
+            <option value="editor" selected>Redaktor</option>
+            <option value="admin">Správce</option>
           </select>
         </div>
       </div>
@@ -128,7 +127,7 @@
         <tr>
           <td>{{ u.email or u.username }}</td>
           <td>{{ u.display_name }}</td>
-          <td>{{ u.role }}</td>
+          <td>{{ 'Správce' if u.role == 'admin' else 'Redaktor' }}</td>
           <td>{% if u.is_active %}<span class="badge badge-ok">Aktivní</span>{% else %}<span class="badge badge-warn">Neaktivní</span>{% endif %}</td>
           <td>
             {% if u.id != user.id %}
@@ -150,12 +149,17 @@
 
     <hr />
     <h2>Sledované webové zdroje ({{ sources_count }})</h2>
-    <p>Redakční weby lze upravit přímo zde v YAML souboru <code>config/zdroje_webu.yaml</code>.</p>
-    <form method="post" action="/nastaveni/zdroje">
-      <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
-      <textarea name="sources_yaml" class="editor-area" style="min-height:260px;">{{ sources_yaml }}</textarea>
-      <button type="submit" class="btn" style="margin-top:8px;">Uložit seznam webů</button>
-    </form>
+    <p>Přehledný seznam webů s možností přidat nebo odebrat zdroje jedním kliknutím najdete na samostatné stránce.</p>
+    <a href="/zdroje" class="btn btn-primary" style="margin-bottom:10px;">Spravovat sledované zdroje přehledně →</a>
+    <details>
+      <summary style="cursor:pointer;font-size:0.92rem;color:var(--muted);">Pokročilá úprava YAML souboru (<code>config/zdroje_webu.yaml</code>)</summary>
+      <form method="post" action="/nastaveni/zdroje" style="margin-top:10px;">
+        <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+        <input type="hidden" name="next_url" value="/nastaveni" />
+        <textarea name="sources_yaml" class="editor-area" style="min-height:260px;">{{ sources_yaml }}</textarea>
+        <button type="submit" class="btn" style="margin-top:8px;">Uložit seznam webů</button>
+      </form>
+    </details>
   </div>
 </div>
 {% endblock %}

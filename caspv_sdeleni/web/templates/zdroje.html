@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="grid-2">
+  <div class="card">
+    <h1>Přidat sledovaný zdroj</h1>
+    <p style="font-size:0.9rem;color:var(--muted);">Zadejte adresu webu (např. <code>https://www.spolek.cz/aktuality/</code>). Doména se automaticky povolí i pro bezpečné dohledávání odkazů.</p>
+    <form method="post" action="/zdroje/pridat">
+      <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+      <div class="form-row">
+        <label for="source_url">URL adresa webu</label>
+        <input id="source_url" name="url" class="form-control" required placeholder="https://www.caspv.cz/cz/aktuality/" />
+      </div>
+      <div class="grid-2">
+        <div class="form-row">
+          <label for="source_category">Kategorie</label>
+          <select id="source_category" name="category" class="form-control" onchange="var row=document.getElementById('custom-cat-row'); if(row){row.style.display=(this.value==='__custom__')?'block':'none';}">
+            {% for cat_key, cat_label in category_labels.items() %}
+            <option value="{{ cat_key }}" {% if selected_category == cat_key or (not selected_category and cat_key == 'vlastni') %}selected{% endif %}>{{ cat_label }}</option>
+            {% endfor %}
+            {% for stat in category_stats %}
+              {% if stat.key not in category_labels %}
+              <option value="{{ stat.key }}" {% if selected_category == stat.key %}selected{% endif %}>{{ stat.label }}</option>
+              {% endif %}
+            {% endfor %}
+            <option value="__custom__">Jiná (vlastní kategorie)…</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="source_key">Krátký klíč (nepovinné)</label>
+          <input id="source_key" name="key" class="form-control" placeholder="Doplní se automaticky z URL" />
+        </div>
+      </div>
+      <div id="custom-cat-row" class="form-row" style="display:none;">
+        <label for="custom_category">Název vlastní kategorie (bez diakritiky, např. oddily)</label>
+        <input id="custom_category" name="custom_category" class="form-control" placeholder="např. oddily_praha" />
+      </div>
+      <button type="submit" class="btn btn-primary">Přidat zdroj</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Přehled a filtr</h2>
+    <p>Celkem sledovaných webů: <strong>{{ total_count }}</strong> · Povolených domén: <strong>{{ allowed_domains|length }}</strong></p>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
+      <a href="/zdroje" class="btn btn-sm {% if not selected_category %}btn-primary{% endif %}">Vše ({{ total_count }})</a>
+      {% for stat in category_stats %}
+      <a href="/zdroje?kategorie={{ stat.key }}" class="btn btn-sm {% if selected_category == stat.key %}btn-primary{% endif %}">{{ stat.label }} ({{ stat.count }})</a>
+      {% endfor %}
+    </div>
+    <div class="form-row" style="margin-bottom:0;">
+      <label for="sources-filter">Rychlé hledání v tabulce</label>
+      <input id="sources-filter" type="search" class="form-control" placeholder="Filtrujte podle názvu, klíče nebo URL…" oninput="var q=this.value.trim().toLowerCase(); document.querySelectorAll('#sources-table tbody tr').forEach(function(tr){ tr.style.display = (!q || tr.textContent.toLowerCase().indexOf(q) !== -1) ? '' : 'none'; });" />
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Seznam sledovaných webů ({{ sources|length }} z {{ total_count }})</h2>
+  {% if sources %}
+  <table id="sources-table">
+    <thead>
+      <tr><th>Kategorie</th><th>Klíč</th><th>URL adresa</th><th>Akce</th></tr>
+    </thead>
+    <tbody>
+      {% for s in sources %}
+      <tr>
+        <td><span class="badge badge-info">{{ category_labels.get(s.category, s.category) }}</span></td>
+        <td><code>{{ s.key }}</code></td>
+        <td><a href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ s.url }}</a></td>
+        <td>
+          <form method="post" action="/zdroje/odebrat" style="display:inline;" onsubmit="return confirm('Opravdu odebrat sledovaný zdroj {{ s.key }}?');">
+            <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+            <input type="hidden" name="key" value="{{ s.key }}" />
+            <input type="hidden" name="url" value="{{ s.url }}" />
+            <button type="submit" class="btn btn-sm btn-danger">Odebrat</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p style="color:var(--muted);">V této kategorii zatím není žádný sledovaný web.</p>
+  {% endif %}
+</div>
+
+<details class="card">
+  <summary style="cursor:pointer;font-weight:700;color:var(--navy);">Pokročilá úprava YAML (<code>config/zdroje_webu.yaml</code>)</summary>
+  <p style="font-size:0.88rem;color:var(--muted);margin-top:10px;">Zde můžete hromadně upravit kompletní YAML včetně seznamu <code>allowed_domains</code>.</p>
+  <form method="post" action="/nastaveni/zdroje">
+    <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+    <input type="hidden" name="next_url" value="/zdroje" />
+    <textarea name="sources_yaml" class="editor-area" style="min-height:280px;">{{ sources_yaml }}</textarea>
+    <button type="submit" class="btn" style="margin-top:8px;">Uložit YAML zdrojů</button>
+  </form>
+</details>
+{% endblock %}

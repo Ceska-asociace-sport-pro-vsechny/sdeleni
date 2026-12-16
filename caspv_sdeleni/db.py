@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS users (
     username TEXT UNIQUE NOT NULL,
     display_name TEXT NOT NULL,
     email TEXT NOT NULL,
-    role TEXT NOT NULL CHECK (role IN ('admin', 'editor', 'chairman')),
+    role TEXT NOT NULL CHECK (role IN ('admin', 'editor')),
     password_hash TEXT NOT NULL,
     is_active INTEGER NOT NULL DEFAULT 1,
     created_at_utc TEXT NOT NULL
@@ -200,6 +200,7 @@ def open_db(db_path: Path | None = None) -> sqlite3.Connection:
     conn.execute("PRAGMA busy_timeout=30000;")
     conn.execute("PRAGMA foreign_keys=ON;")
     conn.executescript(SCHEMA_SQL)
+    conn.execute("UPDATE users SET role = 'editor' WHERE role = 'chairman'")
     conn.commit()
     return conn
 

@@ -13,7 +13,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -59,6 +59,7 @@ from caspv_sdeleni.auth import (
 )
 from caspv_sdeleni.backup import create_backup
 from caspv_sdeleni.config import (
+    WebSourceItem,
     WebSourcesConfig,
     load_config,
     load_secrets,
@@ -88,7 +89,7 @@ from caspv_sdeleni.db import (
     update_job,
 )
 from caspv_sdeleni.doctor import run_doctor
-from caspv_sdeleni.harvester import harvest_local_podklady, harvest_web_sources
+from caspv_sdeleni.harvester import harvest_local_podklady, harvest_web_sources, validate_safe_http_url
 from caspv_sdeleni.llm import LLM_PROVIDER_CATALOG, LLMClient, build_word_diff_html, fetch_live_provider_models
 from caspv_sdeleni.mail import MAIL_PROVIDER_PRESETS, OutboundEmail, build_mail_adapter
 from caspv_sdeleni.paths import ensure_runtime_dirs, get_paths
@@ -106,6 +107,67 @@ from caspv_sdeleni.workflow import (
 
 logger = logging.getLogger("caspv_studio")
 _SCHEDULER: BackgroundScheduler | None = None
+
+SOURCE_CATEGORY_LABELS: dict[str, str] = {
+    "caspv_central": "ČASPV centrální",
+    "kaspv_14": "Krajské asociace KASPV",
+    "instituce": "Instituce a vzdělávání",
+    "dotace_kraje": "Dotační portály krajů",
+    "nadace": "Nadace",
+    "pridruzene_svazy": "Přidružené svazy a střediska",
+    "vlastni": "Vlastní zdroje",
+}
+
+
+def _slugify_source_key(raw: str) -> str:
+    cleaned = re.sub(r"[^a-z0-9]+", "_", (raw or "").strip().lower()).strip("_")
+    return cleaned[:48]
+
+
+def _base_domain_from_url(url: str) -> str:
+    host = (urlparse(url).hostname or "").strip().lower()
+    if host.startswith("www.") and len(host) > 4:
+        host = host[4:]
+    return host
+
+
+def _domain_is_allowed(domain: str, allowed_domains: list[str]) -> bool:
+    clean = (domain or "").strip().lower()
+    if not clean:
+        return True
+    for item in allowed_domains:
+        d = (item or "").strip().lower()
+        if d and (clean == d or clean.endswith(f".{d}")):
+            return True
+    return False
+
+
+def _normalize_source_url(raw_url: str) -> str:
+    candidate = (raw_url or "").strip()
+    if not candidate:
+        raise ValueError("Zadejte prosím URL adresu webu.")
+    if "://" not in candidate:
+        candidate = f"https://{candidate}"
+    validate_safe_http_url(candidate)
+    parsed = urlparse(candidate)
+    if not parsed.hostname:
+        raise ValueError("URL adresa neobsahuje platného hostitele.")
+    return candidate
+
+
+def _make_unique_source_key(raw_key: str, url: str, existing_keys: set[str]) -> str:
+    base = _slugify_source_key(raw_key)
+    if not base:
+        parsed = urlparse(url)
+        dom = _base_domain_from_url(url)
+        seg = next((part for part in (parsed.path or "").split("/") if part), "")
+        base = _slugify_source_key(f"{dom}_{seg}" if seg else dom) or "zdroj"
+    candidate = base
+    idx = 2
+    while candidate in existing_keys:
+        candidate = f"{base[:42]}_{idx}"
+        idx += 1
+    return candidate
 
 
 def _current_issue_code() -> str:
@@ -719,6 +781,120 @@ def podklady_delete(request: Request, csrf_token: str = Form(...), filename: str
     return _redirect("/podklady", ok=f"Soubor {safe} odstraněn.")
 
 
+@app.get("/zdroje", response_class=HTMLResponse)
+def sources_page(request: Request, kategorie: str = ""):
+    auth_res = _auth_or_redirect(request)
+    if isinstance(auth_res, RedirectResponse):
+        return auth_res
+    p = ensure_runtime_dirs(get_paths())
+    src_cfg = load_web_sources(p)
+    yaml_path = p.config_dir / "zdroje_webu.yaml"
+    src_yaml = yaml_path.read_text(encoding="utf-8") if yaml_path.exists() else ""
+
+    counts_by_cat: dict[str, int] = {}
+    for item in src_cfg.sources:
+        counts_by_cat[item.category] = counts_by_cat.get(item.category, 0) + 1
+
+    ordered_keys = [k for k in SOURCE_CATEGORY_LABELS if k in counts_by_cat]
+    for k in counts_by_cat:
+        if k not in ordered_keys:
+            ordered_keys.append(k)
+    category_stats = [
+        {"key": k, "label": SOURCE_CATEGORY_LABELS.get(k, k), "count": counts_by_cat[k]}
+        for k in ordered_keys
+    ]
+
+    clean_cat = kategorie.strip()
+    filtered_sources = [s for s in src_cfg.sources if not clean_cat or s.category == clean_cat]
+    return _render(
+        request,
+        "zdroje.html",
+        {
+            "title": "Sledované zdroje",
+            "user": auth_res,
+            "active_nav": "zdroje",
+            "sources": filtered_sources,
+            "total_count": len(src_cfg.sources),
+            "selected_category": clean_cat,
+            "category_stats": category_stats,
+            "category_labels": SOURCE_CATEGORY_LABELS,
+            "allowed_domains": src_cfg.allowed_domains,
+            "sources_yaml": src_yaml,
+        },
+    )
+
+
+@app.post("/zdroje/pridat")
+def sources_add(
+    request: Request,
+    csrf_token: str = Form(...),
+    url: str = Form(...),
+    category: str = Form("vlastni"),
+    custom_category: str = Form(""),
+    key: str = Form(""),
+):
+    user = require_user(request, roles=("admin", "editor"))
+    verify_csrf(request, user, csrf_token)
+    p = get_paths()
+    try:
+        clean_url = _normalize_source_url(url)
+    except ValueError as exc:
+        return _redirect("/zdroje", err=str(exc))
+
+    raw_cat = custom_category.strip() if (category.strip() == "__custom__" or custom_category.strip()) else category.strip()
+    clean_cat = _slugify_source_key(raw_cat) or "vlastni"
+
+    src_cfg = load_web_sources(p)
+    norm_new = clean_url.rstrip("/").lower()
+    if any(s.url.strip().rstrip("/").lower() == norm_new for s in src_cfg.sources):
+        return _redirect("/zdroje", err="Tento web už v seznamu sledovaných zdrojů je.")
+
+    unique_key = _make_unique_source_key(key, clean_url, {s.key for s in src_cfg.sources})
+    src_cfg.sources.append(WebSourceItem(category=clean_cat, key=unique_key, url=clean_url))
+    dom = _base_domain_from_url(clean_url)
+    if dom and not _domain_is_allowed(dom, src_cfg.allowed_domains):
+        src_cfg.allowed_domains.append(dom)
+
+    save_web_sources(src_cfg, p)
+    with db_session(p.db_path) as conn:
+        log_audit(conn, user.get("email") or user["username"], "WEB_SOURCE_ADDED", {"key": unique_key, "category": clean_cat, "url": clean_url})
+    return _redirect("/zdroje", ok=f"Sledovaný zdroj {unique_key} byl přidán.")
+
+
+@app.post("/zdroje/odebrat")
+def sources_remove(
+    request: Request,
+    csrf_token: str = Form(...),
+    key: str = Form(""),
+    url: str = Form(""),
+):
+    user = require_user(request, roles=("admin", "editor"))
+    verify_csrf(request, user, csrf_token)
+    p = get_paths()
+    src_cfg = load_web_sources(p)
+    clean_key = key.strip()
+    clean_url = url.strip()
+
+    idx_to_remove: int | None = None
+    for idx, item in enumerate(src_cfg.sources):
+        if item.key == clean_key and item.url == clean_url:
+            idx_to_remove = idx
+            break
+    if idx_to_remove is None and clean_url:
+        for idx, item in enumerate(src_cfg.sources):
+            if item.url == clean_url:
+                idx_to_remove = idx
+                break
+    if idx_to_remove is None:
+        return _redirect("/zdroje", err="Zdroj nebyl nalezen.")
+
+    removed = src_cfg.sources.pop(idx_to_remove)
+    save_web_sources(src_cfg, p)
+    with db_session(p.db_path) as conn:
+        log_audit(conn, user.get("email") or user["username"], "WEB_SOURCE_REMOVED", {"key": removed.key, "url": removed.url})
+    return _redirect("/zdroje", ok=f"Sledovaný zdroj {removed.key} byl odebrán.")
+
+
 @app.get("/vydani/{issue}", response_class=HTMLResponse)
 def editor_page(request: Request, issue: str):
     auth_res = _auth_or_redirect(request)
@@ -896,7 +1072,7 @@ def rozesilka_test_send(request: Request, issue: str, csrf_token: str = Form(...
 
 @app.post("/vydani/{issue}/schvalit")
 def rozesilka_approve(request: Request, issue: str, csrf_token: str = Form(...)):
-    user = require_user(request, roles=("admin", "chairman", "editor"))
+    user = require_user(request, roles=("admin", "editor"))
     verify_csrf(request, user, csrf_token)
     approve_issue_revision(issue, actor=user["username"])
     return _redirect(f"/vydani/{issue}/rozesilka", ok="Revize schválena k rozesílce.")
@@ -910,7 +1086,7 @@ def rozesilka_dispatch(
     stage: str = Form(...),
     confirm_code: str = Form(""),
 ):
-    user = require_user(request, roles=("admin", "chairman"))
+    user = require_user(request, roles=("admin",))
     verify_csrf(request, user, csrf_token)
     if stage == "broadcast" and confirm_code.strip() != issue:
         return _redirect(f"/vydani/{issue}/rozesilka", err="Potvrzovací kód vydání neodpovídá.")
@@ -1105,8 +1281,9 @@ def settings_invite_user(
     if "@" not in clean_email or "." not in clean_email.split("@", 1)[-1]:
         return _redirect("/nastaveni", err="Zadejte prosím platnou e-mailovou adresu.")
     clean_role = role.strip().lower()
-    if clean_role not in ("admin", "editor", "chairman"):
+    if clean_role not in ("admin", "editor"):
         clean_role = "editor"
+    role_label = "Správce" if clean_role == "admin" else "Redaktor"
 
     p = get_paths()
     cfg = load_config(p)
@@ -1132,7 +1309,7 @@ def settings_invite_user(
                 subject="Pozvánka do Redakčního studia Sdělení ČASPV",
                 text_body=(
                     f"Dobrý den,\n\n"
-                    f"správce vám vytvořil přístup do Redakčního studia Sdělení ČASPV (role: {clean_role}).\n"
+                    f"správce vám vytvořil přístup do Redakčního studia Sdělení ČASPV (role: {role_label}).\n"
                     f"Přihlašovacím jménem je tento váš e-mail ({clean_email}).\n\n"
                     f"Klikněte prosím na následující jednorázový aktivační odkaz (platný 24 hodin) "
                     f"a zvolte si vlastní heslo:\n\n{invite_url}\n"
@@ -1254,17 +1431,23 @@ def settings_save(
 
 
 @app.post("/nastaveni/zdroje")
-def settings_sources_save(request: Request, csrf_token: str = Form(...), sources_yaml: str = Form(...)):
+def settings_sources_save(
+    request: Request,
+    csrf_token: str = Form(...),
+    sources_yaml: str = Form(...),
+    next_url: str = Form("/nastaveni"),
+):
     user = require_user(request, roles=("admin", "editor"))
     verify_csrf(request, user, csrf_token)
     p = get_paths()
+    target = next_url if next_url in ("/nastaveni", "/zdroje") else "/nastaveni"
     try:
         loaded = yaml.safe_load(sources_yaml) or {}
         validated = WebSourcesConfig.model_validate(loaded)
         save_web_sources(validated, p)
-        return _redirect("/nastaveni", ok=f"Uloženo webových zdrojů: {len(validated.sources)}.")
+        return _redirect(target, ok=f"Uloženo webových zdrojů: {len(validated.sources)}.")
     except Exception as exc:
-        return _redirect("/nastaveni", err=f"Neplatné YAML zdrojů: {exc}")
+        return _redirect(target, err=f"Neplatné YAML zdrojů: {exc}")
 
 
 @app.get("/zaloha/stahnout")

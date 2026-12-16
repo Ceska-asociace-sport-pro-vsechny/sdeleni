@@ -190,6 +190,11 @@ def create_initial_admin(
     return dict(row)
 
 
+def _normalize_role(role: str, default: str = "editor") -> str:
+    clean = (role or "").strip().lower()
+    return clean if clean in ("admin", "editor") else default
+
+
 def _hash_auth_token(raw_token: str) -> str:
     return hashlib.sha256((raw_token or "").strip().encode("utf-8")).hexdigest()
 
@@ -214,6 +219,7 @@ def create_auth_token(
     now_dt = datetime.now(timezone.utc)
     exp_dt = now_dt + timedelta(minutes=minutes)
     clean_email = email.strip().lower()
+    clean_role = _normalize_role(role, default="editor")
     with db_session(p.db_path) as conn:
         conn.execute(
             """
@@ -226,13 +232,13 @@ def create_auth_token(
                 user_id,
                 clean_email,
                 display_name.strip(),
-                role,
+                clean_role,
                 exp_dt.isoformat(),
                 created_by,
                 now_dt.isoformat(),
             ),
         )
-        log_audit(conn, created_by, f"TOKEN_CREATED_{purpose.upper()}", {"target_email": clean_email, "role": role})
+        log_audit(conn, created_by, f"TOKEN_CREATED_{purpose.upper()}", {"target_email": clean_email, "role": clean_role})
     return raw
 
 
@@ -379,6 +385,7 @@ def create_user(
 ) -> dict[str, Any]:
     p = paths or get_paths()
     clean_email = email.strip().lower()
+    clean_role = _normalize_role(role, default="admin")
     login_name = (username.strip().lower() or clean_email)
     pw_hash = hash_password(password)
     with db_session(p.db_path) as conn:
@@ -387,10 +394,10 @@ def create_user(
             INSERT INTO users(username, display_name, email, role, password_hash, is_active, created_at_utc)
             VALUES (?, ?, ?, ?, ?, 1, ?)
             """,
-            (login_name, display_name.strip() or clean_email, clean_email, role, pw_hash, now_utc_iso()),
+            (login_name, display_name.strip() or clean_email, clean_email, clean_role, pw_hash, now_utc_iso()),
         )
         row = conn.execute("SELECT id, username, display_name, email, role FROM users WHERE username = ?", (login_name,)).fetchone()
-        log_audit(conn, clean_email or login_name, "USER_CREATED", {"role": role})
+        log_audit(conn, clean_email or login_name, "USER_CREATED", {"role": clean_role})
         return dict(row)
 
 
@@ -405,6 +412,7 @@ def activate_invited_user(
     """Vytvoří nebo aktivuje pozvaného uživatele (přihlašovací jméno = e-mail)."""
     p = paths or get_paths()
     clean_email = email.strip().lower()
+    clean_role = _normalize_role(role, default="editor")
     pw_hash = hash_password(password)
     with db_session(p.db_path) as conn:
         existing = conn.execute(
@@ -418,7 +426,7 @@ def activate_invited_user(
                    SET display_name = ?, email = ?, role = ?, password_hash = ?, is_active = 1
                  WHERE id = ?
                 """,
-                (display_name.strip() or clean_email, clean_email, role, pw_hash, existing["id"]),
+                (display_name.strip() or clean_email, clean_email, clean_role, pw_hash, existing["id"]),
             )
             uid = existing["id"]
         else:
@@ -427,11 +435,11 @@ def activate_invited_user(
                 INSERT INTO users(username, display_name, email, role, password_hash, is_active, created_at_utc)
                 VALUES (?, ?, ?, ?, ?, 1, ?)
                 """,
-                (clean_email, display_name.strip() or clean_email, clean_email, role, pw_hash, now_utc_iso()),
+                (clean_email, display_name.strip() or clean_email, clean_email, clean_role, pw_hash, now_utc_iso()),
             )
             uid = cur.lastrowid
         row = conn.execute("SELECT id, username, display_name, email, role FROM users WHERE id = ?", (uid,)).fetchone()
-        log_audit(conn, actor or clean_email, "USER_INVITE_ACCEPTED", {"email": clean_email, "role": role})
+        log_audit(conn, actor or clean_email, "USER_INVITE_ACCEPTED", {"email": clean_email, "role": clean_role})
         return dict(row)
 
 

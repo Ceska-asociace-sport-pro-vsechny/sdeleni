@@ -88,7 +88,7 @@ def test_web_studio_end_to_end(isolated_env):
     tok = get_or_create_setup_token(p)
     assert tok
 
-    assert __version__ == "2.3"
+    assert __version__ == "2.4"
 
     with TestClient(app) as client:
         # 1. Unauthenticated /healthz
@@ -398,3 +398,96 @@ def test_ai_catalog_and_mail_presets(isolated_env):
         m_ant = client.post("/api/llm/models", data={"provider": "anthropic"})
         assert m_ant.status_code == 200
         assert any(m["id"] == "claude-sonnet-5-5" for m in m_ant.json()["models"])
+
+
+def test_watched_sources_page_and_two_roles(isolated_env):
+    from caspv_sdeleni.config import load_web_sources
+
+    p = get_paths()
+    with TestClient(app) as client:
+        ok_setup = client.post(
+            "/setup",
+            data={
+                "display_name": "Hlavní Správce",
+                "admin_email": "spravce@example.org",
+                "password": "sokol-beh-hora-louka-42",
+                "mail_backend": "local_only",
+                "greeting": "Pohyb je život!",
+                "signature_name": "Václav Šercl",
+                "signature_role": "předseda ČASPV",
+            },
+            follow_redirects=False,
+        )
+        assert ok_setup.status_code == 303 and "/?ok=" in ok_setup.headers["location"]
+
+        nast = client.get("/nastaveni")
+        assert nast.status_code == 200
+        assert 'value="editor"' in nast.text and 'value="admin"' in nast.text
+        assert 'value="chairman"' not in nast.text and "Předseda (chairman)" not in nast.text
+        csrf = _extract_csrf(nast.text)
+
+        # Podvržená role "chairman" se musí bezpečně normalizovat na "editor"
+        inv = client.post(
+            "/nastaveni/uzivatele/pozvat",
+            data={
+                "csrf_token": csrf,
+                "email": "novy.clen@example.org",
+                "display_name": "Nový Člen",
+                "role": "chairman",
+            },
+        )
+        assert inv.status_code == 200
+        with db_session(p.db_path) as conn:
+            tok_row = conn.execute(
+                "SELECT role FROM auth_tokens WHERE email = ? ORDER BY id DESC LIMIT 1",
+                ("novy.clen@example.org",),
+            ).fetchone()
+            assert tok_row is not None and tok_row["role"] == "editor"
+
+        # Samostatná stránka Sledované zdroje (/zdroje)
+        z_page = client.get("/zdroje")
+        assert z_page.status_code == 200
+        assert "https://www.caspv.cz/" in z_page.text
+        assert len(load_web_sources(p).sources) == 74
+        csrf_z = _extract_csrf(z_page.text)
+
+        # SSRF ochrana zablokuje interní loopback URL
+        ssrf_add = client.post(
+            "/zdroje/pridat",
+            data={"csrf_token": csrf_z, "url": "http://127.0.0.1:8080/tajne", "category": "vlastni", "key": ""},
+            follow_redirects=False,
+        )
+        assert ssrf_add.status_code == 303 and "err=" in ssrf_add.headers["location"]
+        assert len(load_web_sources(p).sources) == 74
+
+        # Přidání platného webu bez schématu -> https://, unikátní klíč a auto-doplnění allowed_domains
+        ok_add = client.post(
+            "/zdroje/pridat",
+            data={"csrf_token": csrf_z, "url": "www.test-spolek.cz/akce", "category": "vlastni", "key": ""},
+            follow_redirects=False,
+        )
+        assert ok_add.status_code == 303 and "ok=" in ok_add.headers["location"]
+        src_cfg = load_web_sources(p)
+        assert len(src_cfg.sources) == 75
+        added = src_cfg.sources[-1]
+        assert added.url == "https://www.test-spolek.cz/akce"
+        assert added.category == "vlastni"
+        assert "test-spolek.cz" in src_cfg.allowed_domains
+
+        # Duplicitní URL se odmítne
+        dup_add = client.post(
+            "/zdroje/pridat",
+            data={"csrf_token": csrf_z, "url": "https://www.test-spolek.cz/akce/", "category": "vlastni", "key": ""},
+            follow_redirects=False,
+        )
+        assert dup_add.status_code == 303 and "err=" in dup_add.headers["location"]
+        assert len(load_web_sources(p).sources) == 75
+
+        # Odebrání přidaného zdroje vrátí počet zpět na 74
+        ok_del = client.post(
+            "/zdroje/odebrat",
+            data={"csrf_token": csrf_z, "key": added.key, "url": added.url},
+            follow_redirects=False,
+        )
+        assert ok_del.status_code == 303 and "ok=" in ok_del.headers["location"]
+        assert len(load_web_sources(p).sources) == 74

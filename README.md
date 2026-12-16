@@ -1,4 +1,4 @@
-# Sdělení ČASPV 2.3 – Přenositelné redakční studio
+# Sdělení ČASPV 2.4 – Přenositelné redakční studio
 
 Soběstačná, v jednom Docker kontejneru zabalená webová aplikace pro tvorbu, ověřování, sazbu a rozesílku měsíčního spolkového zpravodaje **Sdělení ČASPV**.
 
@@ -15,7 +15,7 @@ docker compose up -d --build
 docker compose exec caspv-sdeleni caspv setup-token --url
 ```
 
-Poté otevřete `http://localhost:8080/setup` (na lokálním počítači a v soukromé síti není potřeba žádný ruční token), zadejte svůj e-mail a heslo a dokončete průvodce. Další kolegy můžete později pozvat přímo z prohlížeče přes **Nastavení → Pozvat nového správce nebo redaktora** (přijde jim jednorázový aktivační odkaz, hesla se e-mailem nikdy neposílají).
+Poté otevřete `http://localhost:8080/setup` (na lokálním počítači a v soukromé síti není potřeba žádný ruční token), zadejte svůj e-mail a heslo a dokončete průvodce. Další kolegy můžete později pozvat přímo z prohlížeče přes **Nastavení → Pozvat nového správce nebo redaktora** v rolích **Redaktor** nebo **Správce** (přijde jim jednorázový aktivační odkaz, hesla se e-mailem nikdy neposílají). Seznam sledovaných webů spravujete přehledně na samostatné stránce **Sledované zdroje (`/zdroje`)**.
 
 ## Dokumentace
 - [PRIRUCKA_REDAKTORA.md](PRIRUCKA_REDAKTORA.md) – návod pro redaktora v prohlížeči
