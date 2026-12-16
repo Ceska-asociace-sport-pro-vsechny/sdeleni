@@ -1,4 +1,4 @@
-# Příručka redaktora – Sdělení ČASPV 2.1
+# Příručka redaktora – Sdělení ČASPV 2.2
 
 Vítejte v webovém **Redakčním studiu Sdělení ČASPV**. Vše ovládáte jednoduše v internetovém prohlížeči bez znalosti programování nebo příkazové řádky.
 
@@ -22,6 +22,11 @@ Vítejte v webovém **Redakčním studiu Sdělení ČASPV**. Vše ovládáte jed
 3. **Úpravy pomocí AI bez rizika:** Do políčka pod editorem napište česky, co chcete změnit (např. *„Doplň termín 20. 2. a zkrať zprávu o grantech“*), a zvolte akci. AI nejprve ukáže barevné srovnání změn nahoře – vy rozhodnete tlačítkem **Přijmout** nebo **Zahodit**.
 4. Po každé úpravě klikněte na **„Uložit text a přesázet PDF + DOCX“** a zkontrolujte živé PDF vpravo.
 5. V pravém panelu na záložce **Audit rozporů** se kdykoli můžete vrátit ke starší uložené verzi jediným kliknutím.
+
+## 3B. Přímý chat s AI Redaktorem a AI Správcem (`AI Asistent`)
+V horním menu klikněte na **AI Asistent**:
+- **AI Redaktor (Sdělení):** Napište česky požadavek na úpravu bulletinu, pozdravu, podpisu nebo pravidel. AI text ihned uloží jako novou revizi a přesází PDF, DOCX i Web (změny ve Sdělení nevyžadují schválení správce a jedním kliknutím je můžete vrátit zpět).
+- **AI Správce (Kód aplikace):** Potřebujete upravit vzhled PDF, přidat nové tlačítko nebo změnit chování webu? Popište požadavek AI Správci. Ten návrh nejprve ověří v izolovaném pískovišti a **správce systému** ho následně jedním kliknutím schválí, nasadí do Gitu (s možností vrácení zpět) nebo zamítne.
 
 ## 4. Jak Sdělení schválit a rozeslat (3 pojistky proti omylu)
 V záložce **Rozesílka** vidíte stav kontrol před odesláním:

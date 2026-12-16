@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+    <div>
+      <h1 style="margin-bottom:4px;">AI Asistent studia (Redaktor &amp; Správce)</h1>
+      <p style="margin:0;color:var(--muted);">
+        <strong>AI Redaktor</strong> upravuje text Sdělení a pravidla ihned bez schvalování správce.
+        <strong>AI Správce</strong> umí upravit kód celé aplikace, změnu nejprve otestuje v pískovišti a nasadí ji teprve po schválení správce.
+      </p>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <a href="/asistent?mode=editor&issue={{ issue }}" class="btn {% if mode == 'editor' %}btn-primary{% endif %}">AI Redaktor (Sdělení)</a>
+      <a href="/asistent?mode=sysadmin&issue={{ issue }}" class="btn {% if mode == 'sysadmin' %}btn-primary{% endif %}">
+        AI Správce (Kód aplikace){% if pending_proposals_count %} &middot; {{ pending_proposals_count }} čeká{% endif %}
+      </a>
+    </div>
+  </div>
+</div>
+
+{% if mode == 'editor' %}
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+    <h2 style="margin:0;">Chat s AI Redaktorem (vydání <code>{{ issue }}</code>)</h2>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <form method="get" action="/asistent" style="display:flex;gap:6px;align-items:center;">
+        <input type="hidden" name="mode" value="editor" />
+        <label for="ed_issue_sel" style="font-size:0.86rem;font-weight:600;">Vydání:</label>
+        <select id="ed_issue_sel" name="issue" class="form-control" style="width:auto;" onchange="this.form.submit()">
+          {% for it in issues %}
+          <option value="{{ it.issue }}" {% if it.issue == issue %}selected{% endif %}>{{ it.issue }}</option>
+          {% endfor %}
+        </select>
+      </form>
+      <form method="post" action="/asistent/vycistit">
+        <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+        <input type="hidden" name="mode" value="editor" />
+        <button type="submit" class="btn btn-sm">Vymazat historii</button>
+      </form>
+    </div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px;max-height:460px;overflow:auto;padding:8px;background:#F7FAFE;border:1px solid var(--border);border-radius:8px;">
+    {% if not editor_messages %}
+    <p style="color:var(--muted);margin:8px;">Zatím žádné zprávy. Napište například: <em>„Zkrať zprávu o seminářích, přidej pozdrav na konci a přesázej PDF“</em> nebo <em>„Změň podpis na Jana Nováková / redaktorka“</em>.</p>
+    {% endif %}
+    {% for m in editor_messages %}
+    <div style="padding:10px 12px;border-radius:8px;background:{{ '#E8F1FC' if m.role == 'user' else '#FFFFFF' }};border:1px solid var(--border);">
+      <div style="font-size:0.8rem;color:var(--muted);margin-bottom:4px;">
+        <strong>{{ m.author }}</strong> &middot; {{ m.created_at_utc[:16].replace("T", " ") }}
+      </div>
+      <div style="white-space:pre-wrap;">{{ m.content }}</div>
+      {% if m.role == 'assistant' and m.meta %}
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;">
+          {% if m.meta.applied_bulletin %}
+          <a href="/vydani/{{ m.meta.issue or issue }}" class="btn btn-sm btn-accent">Otevřít upravený Editor &amp; PDF</a>
+          {% if m.meta.rollback_rev_id %}
+          <form method="post" action="/vydani/{{ m.meta.issue or issue }}/obnovit-revizi" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+            <input type="hidden" name="rev_id" value="{{ m.meta.rollback_rev_id }}" />
+            <button type="submit" class="btn btn-sm">Vrátit předchozí revizi</button>
+          </form>
+          {% endif %}
+          {% endif %}
+          {% if m.meta.updated_fields %}
+          <span class="badge badge-ok">Změněno nastavení: {{ m.meta.updated_fields|join(", ") }}</span>
+          {% endif %}
+          {% if m.meta.updated_rule_file %}
+          <span class="badge badge-ok">Upravena pravidla: {{ m.meta.updated_rule_file }}</span>
+          {% endif %}
+        </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+
+  <form method="post" action="/asistent/redaktor">
+    <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+    <input type="hidden" name="issue" value="{{ issue }}" />
+    <div class="form-row">
+      <label for="editor_prompt">Pokyn pro AI Redaktora (úpravy se uloží ihned s možností 1klikem vrátit revizi)</label>
+      <textarea id="editor_prompt" name="prompt" class="form-control" rows="3" required placeholder="Popište česky, co má AI Redaktor upravit nebo ověřit..."></textarea>
+    </div>
+    <button type="submit" class="btn btn-primary">Odeslat AI Redaktorovi</button>
+  </form>
+</div>
+{% else %}
+<div class="grid-2">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <h2 style="margin:0;">Požadavek pro AI Správce ({{ editable_files_count }} povolených souborů)</h2>
+      <form method="post" action="/asistent/vycistit">
+        <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+        <input type="hidden" name="mode" value="sysadmin" />
+        <button type="submit" class="btn btn-sm">Vymazat chat</button>
+      </form>
+    </div>
+    <p style="font-size:0.88rem;color:var(--muted);">
+      AI Správce smí upravovat kód webu, PDF/DOCX sazby, šablony i testy. Každý návrh se nejprve otestuje v izolovaném pískovišti a nasadí se <strong>až po schválení správce systému</strong> (<code>role: admin</code>).
+    </p>
+
+    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;max-height:360px;overflow:auto;padding:8px;background:#F7FAFE;border:1px solid var(--border);border-radius:8px;">
+      {% if not sysadmin_messages %}
+      <p style="color:var(--muted);margin:8px;">Zatím žádné požadavky. Zkuste např.: <em>„Změň barvu rámečků v PDF na světle modrou“</em> nebo <em>„Přidej na přehled počet čekajících podkladů“</em>.</p>
+      {% endif %}
+      {% for m in sysadmin_messages %}
+      <div style="padding:9px 11px;border-radius:8px;background:{{ '#E8F1FC' if m.role == 'user' else '#FFFFFF' }};border:1px solid var(--border);">
+        <div style="font-size:0.78rem;color:var(--muted);margin-bottom:3px;"><strong>{{ m.author }}</strong> &middot; {{ m.created_at_utc[:16].replace("T", " ") }}</div>
+        <div style="white-space:pre-wrap;">{{ m.content }}</div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <form method="post" action="/asistent/spravce">
+      <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+      <div class="form-row">
+        <label for="sysadmin_prompt">Co má AI Správce v programu upravit nebo doplnit?</label>
+        <textarea id="sysadmin_prompt" name="prompt" class="form-control" rows="3" required placeholder="Popište požadovanou změnu aplikace..."></textarea>
+      </div>
+      <button type="submit" class="btn btn-primary">Navrhnout změnu kódu a otestovat v pískovišti</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Návrhy změn kódu a schvalování ({{ proposals|length }})</h2>
+    {% if not proposals %}
+    <p style="color:var(--muted);">Zatím nebyly vytvořeny žádné návrhy úpravy kódu.</p>
+    {% endif %}
+    {% for pr in proposals %}
+    <div style="border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:12px;background:#FAFCFF;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <strong>#{{ pr.id }} {{ pr.title }}</strong>
+        <div>
+          <span class="badge {% if pr.sandbox_ok %}badge-ok{% else %}badge-err{% endif %}">Pískoviště: {{ 'PASS' if pr.sandbox_ok else 'FAIL' }}</span>
+          <span class="badge {% if pr.status == 'APPLIED' %}badge-ok{% elif pr.status == 'PENDING_APPROVAL' %}badge-warn{% else %}badge-info{% endif %}">{{ pr.status }}</span>
+        </div>
+      </div>
+      <p style="font-size:0.84rem;color:var(--muted);margin:6px 0;">
+        Požádal: {{ pr.requested_by }} &middot; Souborů: {{ pr.files_count }}
+        {% if pr.git_commit_after %} &middot; Git: <code>{{ pr.git_commit_after }}</code>{% endif %}
+      </p>
+      {% if pr.explanation %}
+      <p style="font-size:0.88rem;white-space:pre-wrap;margin:6px 0;">{{ pr.explanation }}</p>
+      {% endif %}
+      {% if pr.diff_html %}
+      <details style="margin:8px 0;">
+        <summary style="cursor:pointer;font-weight:600;font-size:0.86rem;">Zobrazit změny v kódu (diff)</summary>
+        <div class="diff-box" style="margin-top:6px;">{{ pr.diff_html|safe }}</div>
+      </details>
+      {% endif %}
+      {% if pr.sandbox_output %}
+      <details style="margin:6px 0;">
+        <summary style="cursor:pointer;font-size:0.82rem;color:var(--muted);">Výstup testů v pískovišti</summary>
+        <pre style="white-space:pre-wrap;font-size:0.78rem;background:#FFF;border:1px solid var(--border);padding:8px;border-radius:6px;">{{ pr.sandbox_output }}</pre>
+      </details>
+      {% endif %}
+
+      {% if user.role == 'admin' %}
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+        {% if pr.status == 'PENDING_APPROVAL' %}
+        <form method="post" action="/asistent/kod/{{ pr.id }}/schvalit">
+          <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+          <button type="submit" class="btn btn-sm btn-primary">Schválit, uložit do Gitu a nasadit</button>
+        </form>
+        <form method="post" action="/asistent/kod/{{ pr.id }}/zamitnout">
+          <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+          <button type="submit" class="btn btn-sm btn-danger">Zamítnout</button>
+        </form>
+        {% elif pr.status == 'APPLIED' %}
+        <form method="post" action="/asistent/kod/{{ pr.id }}/rollback">
+          <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+          <button type="submit" class="btn btn-sm btn-danger">Vrátit zpět (Rollback)</button>
+        </form>
+        {% endif %}
+      </div>
+      {% elif pr.status == 'PENDING_APPROVAL' %}
+      <p style="font-size:0.82rem;color:var(--warn-fg);margin:6px 0 0 0;">Čeká na schválení správcem systému.</p>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

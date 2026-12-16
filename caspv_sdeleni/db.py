@@ -146,6 +146,36 @@ CREATE TABLE IF NOT EXISTS auth_tokens (
     created_by TEXT NOT NULL DEFAULT 'system',
     created_at_utc TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS assistant_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    mode TEXT NOT NULL CHECK (mode IN ('editor', 'sysadmin')),
+    issue TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+    author TEXT NOT NULL,
+    content TEXT NOT NULL,
+    meta_json TEXT NOT NULL DEFAULT '{}',
+    created_at_utc TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS code_proposals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    user_prompt TEXT NOT NULL,
+    explanation TEXT NOT NULL DEFAULT '',
+    requested_by TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'PENDING_APPROVAL' CHECK (status IN ('PENDING_APPROVAL', 'APPLIED', 'REJECTED', 'ROLLED_BACK', 'FAILED')),
+    files_json TEXT NOT NULL DEFAULT '[]',
+    diff_text TEXT NOT NULL DEFAULT '',
+    sandbox_ok INTEGER NOT NULL DEFAULT 0,
+    sandbox_output TEXT NOT NULL DEFAULT '',
+    backup_json TEXT NOT NULL DEFAULT '{}',
+    git_commit_before TEXT NOT NULL DEFAULT '',
+    git_commit_after TEXT NOT NULL DEFAULT '',
+    reviewed_by TEXT,
+    reviewed_at_utc TEXT,
+    created_at_utc TEXT NOT NULL
+);
 """
 
 
@@ -477,3 +507,107 @@ def set_user_active(conn: sqlite3.Connection, user_id: int, is_active: bool) -> 
 def update_user_password(conn: sqlite3.Connection, user_id: int, password_hash: str) -> None:
     conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (password_hash, int(user_id)))
     conn.commit()
+
+
+def get_latest_revision_id(conn: sqlite3.Connection, issue: str) -> int | None:
+    row = conn.execute("SELECT id FROM issue_revisions WHERE issue = ? ORDER BY id DESC LIMIT 1", (issue,)).fetchone()
+    return int(row["id"]) if row else None
+
+
+def add_assistant_message(
+    conn: sqlite3.Connection,
+    mode: str,
+    role: str,
+    author: str,
+    content: str,
+    issue: str = "",
+    meta: dict[str, Any] | None = None,
+) -> int:
+    cur = conn.execute(
+        """
+        INSERT INTO assistant_messages(mode, issue, role, author, content, meta_json, created_at_utc)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (mode, issue, role, author, content, json.dumps(meta or {}, ensure_ascii=False), now_utc_iso()),
+    )
+    conn.commit()
+    return int(cur.lastrowid)
+
+
+def list_assistant_messages(conn: sqlite3.Connection, mode: str, limit: int = 40) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        "SELECT * FROM assistant_messages WHERE mode = ? ORDER BY id DESC LIMIT ?",
+        (mode, int(limit)),
+    ).fetchall()
+    out: list[dict[str, Any]] = []
+    for r in reversed(rows):
+        d = dict(r)
+        try:
+            d["meta"] = json.loads(d.get("meta_json") or "{}")
+        except Exception:
+            d["meta"] = {}
+        out.append(d)
+    return out
+
+
+def clear_assistant_messages(conn: sqlite3.Connection, mode: str) -> None:
+    conn.execute("DELETE FROM assistant_messages WHERE mode = ?", (mode,))
+    conn.commit()
+
+
+def create_code_proposal(
+    conn: sqlite3.Connection,
+    title: str,
+    user_prompt: str,
+    explanation: str,
+    requested_by: str,
+    files_payload: list[dict[str, str]],
+    diff_text: str,
+    sandbox_ok: bool,
+    sandbox_output: str,
+) -> int:
+    cur = conn.execute(
+        """
+        INSERT INTO code_proposals(
+            title, user_prompt, explanation, requested_by, status,
+            files_json, diff_text, sandbox_ok, sandbox_output, created_at_utc
+        ) VALUES (?, ?, ?, ?, 'PENDING_APPROVAL', ?, ?, ?, ?, ?)
+        """,
+        (
+            title[:200],
+            user_prompt,
+            explanation,
+            requested_by,
+            json.dumps(files_payload, ensure_ascii=False),
+            diff_text,
+            1 if sandbox_ok else 0,
+            sandbox_output[:12000],
+            now_utc_iso(),
+        ),
+    )
+    conn.commit()
+    return int(cur.lastrowid)
+
+
+def list_code_proposals(conn: sqlite3.Connection, limit: int = 25) -> list[dict[str, Any]]:
+    rows = conn.execute("SELECT * FROM code_proposals ORDER BY id DESC LIMIT ?", (int(limit),)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_code_proposal(conn: sqlite3.Connection, proposal_id: int) -> dict[str, Any] | None:
+    row = conn.execute("SELECT * FROM code_proposals WHERE id = ?", (int(proposal_id),)).fetchone()
+    return dict(row) if row else None
+
+
+def update_code_proposal(conn: sqlite3.Connection, proposal_id: int, **fields: Any) -> None:
+    if not fields:
+        return
+    cols = ", ".join(f"{k} = ?" for k in fields)
+    vals = list(fields.values()) + [int(proposal_id)]
+    conn.execute(f"UPDATE code_proposals SET {cols} WHERE id = ?", vals)
+    conn.commit()
+
+
+def count_pending_code_proposals(conn: sqlite3.Connection) -> int:
+    row = conn.execute("SELECT COUNT(*) FROM code_proposals WHERE status = 'PENDING_APPROVAL'").fetchone()
+    return int(row[0]) if row else 0

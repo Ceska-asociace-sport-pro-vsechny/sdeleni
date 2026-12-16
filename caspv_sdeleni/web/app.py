@@ -24,6 +24,15 @@ from fastapi.templating import Jinja2Templates
 import yaml
 
 from caspv_sdeleni import __version__
+from caspv_sdeleni.assistant import (
+    apply_code_proposal,
+    list_editable_files,
+    propose_code_change,
+    reject_code_proposal,
+    render_unified_diff_html,
+    rollback_code_proposal,
+    run_editor_assistant,
+)
 from caspv_sdeleni.auth import (
     SESSION_COOKIE_NAME,
     activate_invited_user,
@@ -62,9 +71,13 @@ from caspv_sdeleni.config import (
 from caspv_sdeleni.db import (
     accept_or_reject_staging,
     check_global_unknown_delivery,
+    clear_assistant_messages,
+    count_pending_code_proposals,
     create_job,
     db_session,
     ensure_issue,
+    list_assistant_messages,
+    list_code_proposals,
     list_issues,
     list_users,
     log_audit,
@@ -162,9 +175,18 @@ templates = Jinja2Templates(directory=str(_PATHS.templates_dir))
 
 
 def _render(request: Request, name: str, ctx: dict[str, Any], status_code: int = 200) -> HTMLResponse:
+    pending_cnt = ctx.get("pending_proposals_count")
+    u = ctx.get("user")
+    if pending_cnt is None and isinstance(u, dict) and u.get("role") == "admin":
+        try:
+            with db_session(get_paths().db_path) as conn:
+                pending_cnt = count_pending_code_proposals(conn)
+        except Exception:
+            pending_cnt = 0
     base_ctx = {
         "request": request,
         "app_version": __version__,
+        "pending_proposals_count": int(pending_cnt or 0),
         "flash_ok": request.query_params.get("ok"),
         "flash_err": request.query_params.get("err"),
         "current_issue": ctx.get("issue") or _current_issue_code(),
@@ -1279,3 +1301,135 @@ def doctor_test_mail(request: Request, csrf_token: str = Form(...)):
     if res.get("ok"):
         return _redirect("/doctor", ok=f"Poštovní adaptér OK ({res.get('backend')}).")
     return _redirect("/doctor", err=f"Test pošty selhal: {res.get('error')}")
+
+
+@app.get("/asistent", response_class=HTMLResponse)
+def assistant_page(request: Request, mode: str = "editor", issue: str = ""):
+    auth_res = _auth_or_redirect(request)
+    if isinstance(auth_res, RedirectResponse):
+        return auth_res
+    p = get_paths()
+    eff_mode = mode if mode in ("editor", "sysadmin") else "editor"
+    eff_issue = issue.strip() or _current_issue_code()
+    with db_session(p.db_path) as conn:
+        ensure_issue(conn, eff_issue, initial_markdown=_sample_markdown())
+        all_issues = list_issues(conn)
+        ed_msgs = list_assistant_messages(conn, "editor", limit=40)
+        sys_msgs = list_assistant_messages(conn, "sysadmin", limit=40)
+        raw_props = list_code_proposals(conn, limit=20)
+        pending_cnt = count_pending_code_proposals(conn)
+
+    proposals: list[dict[str, Any]] = []
+    for pr in raw_props:
+        d = dict(pr)
+        d["diff_html"] = render_unified_diff_html(d.get("diff_text") or "")
+        try:
+            d["files_count"] = len(json.loads(d.get("files_json") or "[]"))
+        except Exception:
+            d["files_count"] = 0
+        proposals.append(d)
+
+    return _render(
+        request,
+        "asistent.html",
+        {
+            "title": "AI Asistent",
+            "user": auth_res,
+            "active_nav": "asistent",
+            "mode": eff_mode,
+            "issue": eff_issue,
+            "issues": all_issues,
+            "editor_messages": ed_msgs,
+            "sysadmin_messages": sys_msgs,
+            "proposals": proposals,
+            "pending_proposals_count": pending_cnt,
+            "editable_files_count": len(list_editable_files(p.app_root)),
+        },
+    )
+
+
+@app.post("/asistent/redaktor")
+def assistant_editor_chat(
+    request: Request,
+    csrf_token: str = Form(...),
+    issue: str = Form(...),
+    prompt: str = Form(...),
+):
+    user = require_user(request)
+    verify_csrf(request, user, csrf_token)
+    actor = user.get("email") or user["username"]
+    try:
+        res = run_editor_assistant(issue=issue.strip(), user_prompt=prompt, actor=actor, paths=get_paths())
+        meta = res.get("meta") or {}
+        if meta.get("applied_bulletin"):
+            return _redirect(f"/asistent?mode=editor&issue={quote(issue.strip())}", ok="AI Redaktor text upravil, uložil revizi a přesázel PDF/DOCX/Web.")
+        return _redirect(f"/asistent?mode=editor&issue={quote(issue.strip())}", ok="AI Redaktor odpověděl.")
+    except Exception as exc:
+        return _redirect(f"/asistent?mode=editor&issue={quote(issue.strip())}", err=f"AI Redaktor selhal: {exc}")
+
+
+@app.post("/asistent/spravce")
+def assistant_sysadmin_chat(
+    request: Request,
+    csrf_token: str = Form(...),
+    prompt: str = Form(...),
+):
+    user = require_user(request)
+    verify_csrf(request, user, csrf_token)
+    actor = user.get("email") or user["username"]
+    try:
+        res = propose_code_change(user_prompt=prompt, actor=actor, paths=get_paths())
+        pid = res["proposal_id"]
+        if res.get("sandbox_ok"):
+            return _redirect("/asistent?mode=sysadmin", ok=f"Návrh #{pid} připraven a prošel testy v pískovišti. Čeká na schválení správce.")
+        return _redirect("/asistent?mode=sysadmin", err=f"Návrh #{pid} byl připraven, ale testy v pískovišti hlásí problém – zkontrolujte detail níže.")
+    except Exception as exc:
+        return _redirect("/asistent?mode=sysadmin", err=f"AI Správce selhal: {exc}")
+
+
+@app.post("/asistent/kod/{proposal_id}/schvalit")
+def assistant_approve_code(request: Request, proposal_id: int, csrf_token: str = Form(...)):
+    user = require_user(request, roles=("admin",))
+    verify_csrf(request, user, csrf_token)
+    actor = user.get("email") or user["username"]
+    try:
+        res = apply_code_proposal(proposal_id, admin_actor=actor, paths=get_paths(), trigger_reload=True)
+        if not res.get("ok"):
+            return _redirect("/asistent?mode=sysadmin", err=str(res.get("error") or "Nasazení selhalo."))
+        return _redirect("/asistent?mode=sysadmin", ok=f"Změna kódu #{proposal_id} byla schválena, uložena do Gitu a aplikace se krátce restartuje.")
+    except Exception as exc:
+        return _redirect("/asistent?mode=sysadmin", err=f"Schválení selhalo: {exc}")
+
+
+@app.post("/asistent/kod/{proposal_id}/zamitnout")
+def assistant_reject_code(request: Request, proposal_id: int, csrf_token: str = Form(...)):
+    user = require_user(request, roles=("admin",))
+    verify_csrf(request, user, csrf_token)
+    actor = user.get("email") or user["username"]
+    try:
+        reject_code_proposal(proposal_id, admin_actor=actor, paths=get_paths())
+        return _redirect("/asistent?mode=sysadmin", ok=f"Návrh #{proposal_id} byl zamítnut.")
+    except Exception as exc:
+        return _redirect("/asistent?mode=sysadmin", err=str(exc))
+
+
+@app.post("/asistent/kod/{proposal_id}/rollback")
+def assistant_rollback_code(request: Request, proposal_id: int, csrf_token: str = Form(...)):
+    user = require_user(request, roles=("admin",))
+    verify_csrf(request, user, csrf_token)
+    actor = user.get("email") or user["username"]
+    try:
+        rollback_code_proposal(proposal_id, admin_actor=actor, paths=get_paths(), trigger_reload=True)
+        return _redirect("/asistent?mode=sysadmin", ok=f"Změna #{proposal_id} vrácena zpět (Rollback) a uložena do Gitu.")
+    except Exception as exc:
+        return _redirect("/asistent?mode=sysadmin", err=f"Rollback selhal: {exc}")
+
+
+@app.post("/asistent/vycistit")
+def assistant_clear_history(request: Request, csrf_token: str = Form(...), mode: str = Form("editor")):
+    user = require_user(request)
+    verify_csrf(request, user, csrf_token)
+    eff_mode = mode if mode in ("editor", "sysadmin") else "editor"
+    with db_session(get_paths().db_path) as conn:
+        clear_assistant_messages(conn, eff_mode)
+    return _redirect(f"/asistent?mode={eff_mode}", ok="Historie chatu vymazána.")

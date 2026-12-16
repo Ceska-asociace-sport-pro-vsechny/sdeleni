@@ -1,3 +1,3 @@
-"""Sdělení ČASPV 2.1 – Přenositelné redakční studio."""
+"""Sdělení ČASPV 2.2 – Přenositelné redakční studio."""
 
-__version__ = "2.1"
+__version__ = "2.2"

@@ -35,6 +35,7 @@
       <textarea id="md-editor" name="markdown" class="editor-area">{{ row.current_markdown }}</textarea>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
         <button type="submit" class="btn btn-primary">Uložit text a přesázet PDF + DOCX</button>
+        <a href="/asistent?mode=editor&issue={{ issue }}" class="btn">Chat s AI Redaktorem &rarr;</a>
         <a href="/vydani/{{ issue }}/rozesilka" class="btn btn-accent">Přejít na schválení a rozesílku &rarr;</a>
       </div>
     </form>
