@@ -18,7 +18,7 @@ from urllib.parse import quote, urlparse
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 import yaml
@@ -101,7 +101,7 @@ from caspv_sdeleni.harvester import (
 from caspv_sdeleni.llm import LLM_PROVIDER_CATALOG, LLMClient, build_word_diff_html, fetch_live_provider_models
 from caspv_sdeleni.mail import MAIL_PROVIDER_PRESETS, OutboundEmail, build_mail_adapter, resolve_effective_from_address
 from caspv_sdeleni.paths import ensure_runtime_dirs, get_paths
-from caspv_sdeleni.publisher import publish_issue
+from caspv_sdeleni.publisher import generate_manual_pdf_bytes, publish_issue
 from caspv_sdeleni.typography import format_issue_label, get_prague_tz
 from caspv_sdeleni.validators import run_preflight_kill_switches
 from caspv_sdeleni.workflow import (
@@ -1617,6 +1617,22 @@ def backup_download(request: Request):
     require_user(request, roles=("admin",))
     archive = create_backup(paths=get_paths())
     return FileResponse(str(archive), media_type="application/gzip", filename=archive.name)
+
+
+@app.get("/navod/pdf")
+def manual_pdf_download(request: Request, inline: int = 0):
+    require_user(request)
+    base_url = str(request.base_url).rstrip("/")
+    pdf_bytes = generate_manual_pdf_bytes(paths=get_paths(), base_url=base_url)
+    disp = "inline" if inline else "attachment"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'{disp}; filename="Navod_Sdeleni_CASPV_v{__version__}.pdf"',
+            "Cache-Control": "no-store, no-cache, must-revalidate",
+        },
+    )
 
 
 @app.get("/doctor", response_class=HTMLResponse)

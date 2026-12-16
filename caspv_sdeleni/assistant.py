@@ -39,7 +39,7 @@ from caspv_sdeleni.typography import clean_bulletin_markdown, format_issue_label
 
 ALLOWED_CODE_EXTENSIONS = frozenset({".py", ".html", ".j2", ".css", ".js", ".txt", ".md"})
 ALLOWED_CODE_PREFIXES = ("caspv_sdeleni/", "tests/", "config/pravidla/")
-ALLOWED_EXACT_PATHS = frozenset({"config/vzor_sdeleni.md"})
+ALLOWED_EXACT_PATHS = frozenset({"config/vzor_sdeleni.md", "PRIRUCKA_REDAKTORA.md"})
 FORBIDDEN_SEGMENTS = frozenset(
     {
         ".env",
@@ -286,8 +286,9 @@ def verify_edits_in_sandbox(app_root: Path, new_files: dict[str, str], run_pytes
             src = app_root / sub
             if src.exists():
                 shutil.copytree(src, sb / sub, ignore=ignore_fn)
-        if (app_root / "pyproject.toml").exists():
-            shutil.copy2(app_root / "pyproject.toml", sb / "pyproject.toml")
+        for extra_file in ("pyproject.toml", "PRIRUCKA_REDAKTORA.md"):
+            if (app_root / extra_file).exists():
+                shutil.copy2(app_root / extra_file, sb / extra_file)
 
         py_targets: list[str] = []
         for rel, content in new_files.items():
@@ -411,7 +412,10 @@ def propose_code_change(
         prop_sys = (
             "Jsi AI Správce webové aplikace Sdělení ČASPV.\n"
             "Navrhni bezpečnou, čistou a zpětně kompatibilní úpravu kódu.\n"
-            f"Smíš upravovat POUZE cesty z povolených adresářů ({', '.join(ALLOWED_CODE_PREFIXES)}). "
+            "Smíš upravovat POUZE cesty z povolených adresářů "
+            f"({', '.join(ALLOWED_CODE_PREFIXES)}) a povolené soubory ({', '.join(sorted(ALLOWED_EXACT_PATHS))}). "
+            "Pokud přidáváš nebo měníš viditelnou funkci pro uživatele, aktualizuj odpovídající popis také v `PRIRUCKA_REDAKTORA.md`, "
+            "aby byl generovaný PDF návod vždy aktuální. "
             "Nikdy se nedotýkej .env, secrets.enc, .master.key ani databáze.\n"
             "Pro úpravu existujícího souboru preferuj `mode: 'replace'` s přesným unikátním úsekem `search`.\n"
             f"Vrať výhradně JSON dle schématu:\n{prop_schema}"

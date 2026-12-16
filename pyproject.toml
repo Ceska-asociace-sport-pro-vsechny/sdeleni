@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "caspv-sdeleni"
-version = "3.1"
+version = "3.2"
 description = "Přenositelné redakční studio a automatizace měsíčníku Sdělení ČASPV"
 readme = "README.md"
 requires-python = ">=3.11"

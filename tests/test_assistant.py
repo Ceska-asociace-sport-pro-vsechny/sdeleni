@@ -57,6 +57,8 @@ def assistant_env(isolated_env: Path, monkeypatch: pytest.MonkeyPatch):
 def test_editable_path_security_allowlist(assistant_env: Path):
     norm, _ = validate_editable_code_path("caspv_sdeleni/web/app.py", assistant_env)
     assert norm == "caspv_sdeleni/web/app.py"
+    norm_man, _ = validate_editable_code_path("PRIRUCKA_REDAKTORA.md", assistant_env)
+    assert norm_man == "PRIRUCKA_REDAKTORA.md"
 
     for bad in (".env", "config/secrets.enc", "config/.master.key", "config/adresy_rozesilky.csv", "data/app.db", "../secret.py", "/etc/passwd"):
         with pytest.raises(ValueError):

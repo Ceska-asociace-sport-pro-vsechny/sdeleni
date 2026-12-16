@@ -95,6 +95,14 @@
   </div>
 
   <div class="card">
+    <h2>Aktuální návod k aplikaci (PDF)</h2>
+    <p>Návod se při každém stažení automaticky vygeneruje podle aktuální verze (<code>{{ app_version }}</code>) a vašeho nastavení (nikdy neobsahuje hesla ani API klíče).</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+      <a href="/navod/pdf" class="btn btn-primary">Stáhnout aktuální návod (.pdf)</a>
+      <a href="/navod/pdf?inline=1" target="_blank" rel="noopener" class="btn">Otevřít v prohlížeči</a>
+    </div>
+
+    <hr />
     <h2>Záloha a přenos na jiný server</h2>
     <p>Stáhne jeden archiv <code>.tar.gz</code> obsahující veškerou konfiguraci, zašifrované klíče, databázi vydání i nahrané podklady.</p>
     <a href="/zaloha/stahnout" class="btn btn-accent">Stáhnout přenosnou zálohu (.tar.gz)</a>

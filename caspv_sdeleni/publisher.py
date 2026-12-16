@@ -7,9 +7,11 @@ import html
 import json
 import os
 import re
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
+from zoneinfo import ZoneInfo
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 import mrml
@@ -22,8 +24,9 @@ from docx.oxml.ns import nsdecls, qn
 from docx.shared import Cm, Pt, RGBColor
 from pypdf import PdfReader
 
-from caspv_sdeleni.config import AppConfig, load_config
-from caspv_sdeleni.db import db_session, ensure_issue, resolve_issue_compiled_by
+from caspv_sdeleni import __version__
+from caspv_sdeleni.config import AppConfig, load_config, load_web_sources
+from caspv_sdeleni.db import db_session, ensure_issue, list_users, resolve_issue_compiled_by
 from caspv_sdeleni.paths import RuntimePaths, ensure_runtime_dirs, get_paths
 from caspv_sdeleni.typography import (
     ROLE_TAG_RE,
@@ -672,3 +675,197 @@ def publish_issue_from_db_or_sample(issue: str, approved: bool = False) -> dict[
         row = ensure_issue(conn, issue, initial_markdown=sample_md)
         md = row["current_markdown"] or sample_md
     return publish_issue(issue, md, approved=approved, cfg=cfg, paths=p)
+
+
+def _inline_manual_md_to_html(md_line: str) -> str:
+    """Bezpečně převede inline Markdown (`code`, odkazy, **bold**, *italic*) na HTML s českou vlnou."""
+    placeholders: dict[str, str] = {}
+    counter = 0
+
+    def store(frag: str) -> str:
+        nonlocal counter
+        counter += 1
+        k = f"@@MPH{counter}@@"
+        placeholders[k] = frag
+        return k
+
+    def repl_code(m: re.Match[str]) -> str:
+        return store(f"<code>{html.escape(m.group(1))}</code>")
+
+    def repl_link(m: re.Match[str]) -> str:
+        raw_lbl = m.group(1)
+        is_bold = raw_lbl.startswith("**") and raw_lbl.endswith("**") and len(raw_lbl) > 4
+        if is_bold:
+            raw_lbl = raw_lbl[2:-2]
+        lbl_html = html.escape(apply_czech_nbsp(raw_lbl))
+        if is_bold:
+            lbl_html = f"<strong>{lbl_html}</strong>"
+        raw_url = m.group(2).strip()
+        if not re.match(r"^(https?://|mailto:|#|/)", raw_url, re.IGNORECASE):
+            return lbl_html
+        return store(f'<a href="{html.escape(raw_url, quote=True)}">{lbl_html}</a>')
+
+    s = re.sub(r"`([^`]+)`", repl_code, md_line or "")
+    s = LINK_RE.sub(repl_link, s)
+    s = apply_czech_nbsp(s)
+    escaped = html.escape(s)
+    escaped = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", escaped)
+    escaped = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"<em>\1</em>", escaped)
+    for k, frag in placeholders.items():
+        escaped = escaped.replace(k, frag)
+    return escaped
+
+
+def _markdown_doc_to_html(md_text: str) -> str:
+    """Převede obecný Markdown dokument (`PRIRUCKA_REDAKTORA.md`) do sémantického HTML pro PDF návod."""
+    lines = (md_text or "").splitlines()
+    out: list[str] = []
+    i = 0
+    skipped_h1 = False
+    while i < len(lines):
+        raw = lines[i]
+        s = raw.strip()
+        if not s:
+            i += 1
+            continue
+        if s.startswith("# ") and not skipped_h1:
+            skipped_h1 = True
+            i += 1
+            continue
+        if s in ("---", "***", "___"):
+            out.append("<hr />")
+            i += 1
+            continue
+        if s.startswith("### "):
+            out.append(f"<h3>{_inline_manual_md_to_html(s[4:].strip())}</h3>")
+            i += 1
+            continue
+        if s.startswith("## "):
+            out.append(f"<h2>{_inline_manual_md_to_html(s[3:].strip())}</h2>")
+            i += 1
+            continue
+        if s.startswith("# "):
+            out.append(f"<h2>{_inline_manual_md_to_html(s[2:].strip())}</h2>")
+            i += 1
+            continue
+        if s.startswith(("- ", "* ")):
+            items: list[str] = []
+            while i < len(lines):
+                cur = lines[i].strip()
+                if not cur.startswith(("- ", "* ")):
+                    break
+                item_lines = [cur[2:].strip()]
+                i += 1
+                while i < len(lines) and lines[i].startswith(("  ", "\t")) and not lines[i].strip().startswith(("- ", "* ", "#", "---")):
+                    cont = lines[i].strip()
+                    if not cont:
+                        break
+                    item_lines.append(cont)
+                    i += 1
+                items.append(f"<li>{_inline_manual_md_to_html(' '.join(item_lines))}</li>")
+            out.append("<ul>\n" + "\n".join(items) + "\n</ul>")
+            continue
+        if re.match(r"^\d+\.\s+", s):
+            items = []
+            while i < len(lines):
+                cur = lines[i].strip()
+                m_ol = re.match(r"^\d+\.\s+(.+)$", cur)
+                if not m_ol:
+                    break
+                item_lines = [m_ol.group(1).strip()]
+                i += 1
+                while i < len(lines) and lines[i].startswith(("  ", "\t")) and not re.match(r"^\d+\.\s+", lines[i].strip()) and not lines[i].strip().startswith(("- ", "* ", "#", "---")):
+                    cont = lines[i].strip()
+                    if not cont:
+                        break
+                    item_lines.append(cont)
+                    i += 1
+                items.append(f"<li>{_inline_manual_md_to_html(' '.join(item_lines))}</li>")
+            out.append("<ol>\n" + "\n".join(items) + "\n</ol>")
+            continue
+
+        para_lines = [s]
+        i += 1
+        while i < len(lines):
+            nxt = lines[i].strip()
+            if not nxt or nxt in ("---", "***", "___") or nxt.startswith(("#", "- ", "* ")) or re.match(r"^\d+\.\s+", nxt):
+                break
+            para_lines.append(nxt)
+            i += 1
+        out.append(f"<p>{_inline_manual_md_to_html(' '.join(para_lines))}</p>")
+
+    return "\n".join(out)
+
+
+def generate_manual_pdf_bytes(paths: RuntimePaths | None = None, base_url: str = "") -> bytes:
+    """Vygeneruje živě v paměti vždy aktuální PDF návod podle běžící verze a aktuálního nastavení."""
+    p = ensure_runtime_dirs(paths or get_paths())
+    cfg = load_config(p)
+    sources_count = len(load_web_sources(p).sources)
+
+    admins_count = 0
+    editors_count = 0
+    if p.db_path.exists():
+        try:
+            with db_session(p.db_path) as conn:
+                for u in list_users(conn):
+                    if not u.get("is_active"):
+                        continue
+                    if u.get("role") == "admin":
+                        admins_count += 1
+                    else:
+                        editors_count += 1
+        except Exception:
+            pass
+
+    pravidla_dir = p.config_dir / "pravidla"
+    rule_files = sorted(f.name for f in pravidla_dir.glob("*.txt")) if pravidla_dir.exists() else []
+    rule_files_label = ", ".join(rule_files) if rule_files else "Výchozí vestavěná pravidla"
+
+    manual_candidates = [
+        p.app_root / "PRIRUCKA_REDAKTORA.md",
+        Path(__file__).resolve().parent.parent / "PRIRUCKA_REDAKTORA.md",
+    ]
+    manual_md = ""
+    for cand in manual_candidates:
+        if cand.is_file():
+            manual_md = cand.read_text(encoding="utf-8")
+            break
+    if not manual_md.strip():
+        manual_md = (
+            "# Příručka redaktora\n\n"
+            "## Základní postup\n"
+            "1. Vložte podklady v záložce **Podklady**.\n"
+            "2. Upravte text v **Editoru** a zkontrolujte náhled PDF.\n"
+            "3. Odešlete testovací e-mail, schvalte revizi a spusťte rozesílku.\n"
+        )
+
+    manual_body_html = _markdown_doc_to_html(manual_md)
+    generated_at = datetime.now(ZoneInfo("Europe/Prague")).strftime("%d. %m. %Y %H:%M")
+
+    env = Environment(
+        loader=FileSystemLoader(str(p.templates_dir)),
+        autoescape=select_autoescape(["html", "xml", "mjml", "j2"]),
+    )
+    logo_file = p.assets_dir / "logo_caspv.png"
+    rendered_html = env.get_template("publish/pdf_manual.html").render(
+        app_version=__version__,
+        generated_at=generated_at,
+        base_url=base_url.strip(),
+        org=cfg.organization,
+        cfg=cfg,
+        pdf_font=cfg.pdf.font_family,
+        primary_color=cfg.pdf.primary_color,
+        accent_color=cfg.pdf.accent_color,
+        logo_uri=logo_file.as_uri() if logo_file.exists() else "",
+        sources_count=sources_count,
+        podklady_retention_days=cfg.workflow.podklady_retention_days,
+        admins_count=admins_count,
+        editors_count=editors_count,
+        rule_files_label=rule_files_label,
+        manual_body_html=manual_body_html,
+    )
+    fetcher = _safe_local_url_fetcher_factory([p.assets_dir])
+    variant = cfg.pdf.variant if cfg.pdf.variant in ("pdf/ua-1", "pdf/ua-2") else "pdf/ua-1"
+    pdf_data = weasyprint.HTML(string=rendered_html, url_fetcher=fetcher).write_pdf(pdf_variant=variant)
+    return bytes(pdf_data or b"")

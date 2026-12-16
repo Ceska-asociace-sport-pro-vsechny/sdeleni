@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8" />
+  <title>Příručka redaktora a správce – Sdělení {{ org.short_name }} ({{ app_version }})</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 22mm 15mm 20mm 15mm;
+      @top-left {
+        content: "{{ org.short_name|upper }} • NÁVOD K REDAKČNÍMU STUDIU";
+        font-family: "{{ pdf_font }}", "Liberation Sans", "DejaVu Sans", sans-serif;
+        font-size: 8.5pt;
+        font-weight: bold;
+        color: {{ primary_color }};
+        border-bottom: 1pt solid #C8D6E8;
+        padding-bottom: 4pt;
+        margin-bottom: 6pt;
+      }
+      @top-right {
+        content: "Verze {{ app_version }}";
+        font-family: "{{ pdf_font }}", "Liberation Sans", "DejaVu Sans", sans-serif;
+        font-size: 8pt;
+        color: #506070;
+        border-bottom: 1pt solid #C8D6E8;
+        padding-bottom: 4pt;
+        margin-bottom: 6pt;
+      }
+      @bottom-left {
+        content: "{{ org.name }} • Vygenerováno {{ generated_at }}";
+        font-family: "{{ pdf_font }}", "Liberation Sans", "DejaVu Sans", sans-serif;
+        font-size: 7.5pt;
+        color: #556575;
+        border-top: 0.75pt solid #D4DFEC;
+        padding-top: 4pt;
+      }
+      @bottom-right {
+        content: "Strana " counter(page) " z " counter(pages);
+        font-family: "{{ pdf_font }}", "Liberation Sans", "DejaVu Sans", sans-serif;
+        font-size: 7.5pt;
+        font-weight: bold;
+        color: {{ primary_color }};
+        border-top: 0.75pt solid #D4DFEC;
+        padding-top: 4pt;
+      }
+    }
+
+    @page :first {
+      margin-top: 16mm;
+      @top-left { content: none; }
+      @top-right { content: none; }
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: "{{ pdf_font }}", "Liberation Sans", "DejaVu Sans", sans-serif;
+      font-size: 9.8pt;
+      line-height: 1.45;
+      color: #172333;
+      hyphens: auto;
+    }
+
+    .doc-header {
+      display: table;
+      width: 100%;
+      table-layout: fixed;
+      border-bottom: 2pt solid {{ primary_color }};
+      padding-bottom: 8pt;
+      margin-bottom: 10pt;
+    }
+    .doc-header-logo-cell {
+      display: table-cell;
+      width: 46pt;
+      vertical-align: middle;
+      padding-right: 10pt;
+    }
+    .doc-header-logo {
+      display: block;
+      width: 36pt;
+      height: 36pt;
+    }
+    .doc-header-title-cell {
+      display: table-cell;
+      vertical-align: middle;
+      padding-right: 10pt;
+    }
+    .doc-header-status-cell {
+      display: table-cell;
+      width: 96pt;
+      vertical-align: middle;
+      text-align: right;
+    }
+    .doc-kicker {
+      font-size: 8pt;
+      font-weight: bold;
+      text-transform: uppercase;
+      letter-spacing: 0.5pt;
+      color: {{ accent_color }};
+    }
+    h1.doc-title {
+      margin: 2pt 0 0 0;
+      font-size: 15.5pt;
+      line-height: 1.2;
+      color: {{ primary_color }};
+    }
+    .doc-status-pill {
+      display: inline-block;
+      white-space: nowrap;
+      font-size: 8pt;
+      font-weight: bold;
+      padding: 3pt 8pt;
+      border-radius: 4pt;
+      background: #EDF3FA;
+      color: {{ primary_color }};
+      border: 0.75pt solid #C8D8E8;
+    }
+    .meta-strip {
+      font-size: 8.5pt;
+      color: #425466;
+      background: #F4F8FC;
+      border: 0.75pt solid #D4DFEC;
+      border-radius: 4pt;
+      padding: 6pt 9pt;
+      margin-bottom: 12pt;
+    }
+
+    h2 {
+      margin: 14pt 0 6pt 0;
+      padding: 4pt 8pt;
+      background: #EEF4FA;
+      border-left: 3pt solid {{ primary_color }};
+      color: {{ primary_color }};
+      font-size: 11.5pt;
+      page-break-after: avoid;
+    }
+    h3 {
+      margin: 10pt 0 4pt 0;
+      color: {{ primary_color }};
+      font-size: 10.3pt;
+      page-break-after: avoid;
+    }
+    p {
+      margin: 0 0 6pt 0;
+    }
+    ul, ol {
+      margin: 0 0 8pt 0;
+      padding-left: 16pt;
+    }
+    li {
+      margin-bottom: 3pt;
+    }
+    hr {
+      border: none;
+      border-top: 0.75pt solid #D4DFEC;
+      margin: 10pt 0;
+    }
+    code {
+      font-family: ui-monospace, "Liberation Mono", "DejaVu Sans Mono", monospace;
+      font-size: 8.8pt;
+      background: #F1F5FA;
+      border: 0.5pt solid #D7E2EE;
+      border-radius: 2pt;
+      padding: 0.5pt 3pt;
+    }
+    a {
+      color: {{ primary_color }};
+      text-decoration: underline;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 6pt 0 12pt 0;
+      font-size: 9pt;
+    }
+    th, td {
+      border: 0.6pt solid #CFDCE9;
+      padding: 4.5pt 6pt;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: #EAF1FA;
+      color: {{ primary_color }};
+      font-weight: bold;
+    }
+    tr {
+      page-break-inside: avoid;
+    }
+  </style>
+</head>
+<body>
+  <header class="doc-header">
+    {% if logo_uri %}
+    <div class="doc-header-logo-cell">
+      <img class="doc-header-logo" src="{{ logo_uri }}" alt="Logo {{ org.short_name }}" />
+    </div>
+    {% endif %}
+    <div class="doc-header-title-cell">
+      <div class="doc-kicker">{{ org.short_name }} • Redakční studio Sdělení</div>
+      <h1 class="doc-title">Příručka redaktora a správce</h1>
+    </div>
+    <div class="doc-header-status-cell">
+      <span class="doc-status-pill">Verze {{ app_version }}</span>
+    </div>
+  </header>
+
+  <div class="meta-strip">
+    <strong>Vygenerováno živě:</strong> {{ generated_at }}
+    {% if base_url %} &nbsp;•&nbsp; <strong>Adresa studia:</strong> <code>{{ base_url }}</code>{% endif %}
+    &nbsp;•&nbsp; <strong>Bezpečnost:</strong> Dokument neobsahuje hesla, API klíče ani seznamy e-mailových příjemců.
+  </div>
+
+  <h2>Aktuální stav vaší instalace (generováno živě)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th scope="col" style="width:34%;">Parametr</th>
+        <th scope="col">Aktuální hodnota</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><th scope="row">Verze studia</th><td><code>{{ app_version }}</code></td></tr>
+      <tr><th scope="row">Datum vygenerování</th><td>{{ generated_at }}</td></tr>
+      <tr><th scope="row">Organizace</th><td>{{ org.name }}</td></tr>
+      <tr><th scope="row">Adresa studia</th><td>{{ base_url or "— (nevyplněna z HTTP požadavku)" }}</td></tr>
+      <tr><th scope="row">Aktivní AI poskytovatel a model</th><td><code>{{ cfg.llm.provider }}</code> / <code>{{ cfg.llm.model }}</code></td></tr>
+      <tr><th scope="row">Měsíční limit AI</th><td>{{ cfg.llm.monthly_budget_usd }} USD</td></tr>
+      <tr><th scope="row">Režim pošty</th><td><code>{{ cfg.mail.backend }}</code></td></tr>
+      <tr><th scope="row">Odesílací adresa (From)</th><td>{{ cfg.editorial.from_address or "—" }}</td></tr>
+      <tr><th scope="row">Příjemce 1. vlny kontroly</th><td>{{ cfg.editorial.chairman_email or "—" }}</td></tr>
+      <tr><th scope="row">Pozdrav a podpis</th><td>{{ cfg.editorial.greeting }} — {{ cfg.editorial.signature_name }}{% if cfg.editorial.signature_role %} ({{ cfg.editorial.signature_role }}){% endif %}</td></tr>
+      <tr><th scope="row">Sledované webové zdroje</th><td>{{ sources_count }}</td></tr>
+      <tr><th scope="row">Automatické mazání podkladů</th><td>{{ podklady_retention_days }} dní</td></tr>
+      <tr><th scope="row">Aktivní uživatelé</th><td>{{ admins_count }} správců, {{ editors_count }} redaktorů</td></tr>
+      <tr><th scope="row">Aktivní redakční pravidla</th><td>{{ rule_files_label }}</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Přehled hlavních stránek studia</h2>
+  <table>
+    <thead>
+      <tr>
+        <th scope="col" style="width:26%;">Cesta v prohlížeči</th>
+        <th scope="col">K čemu stránka slouží</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><code>/</code></td><td><strong>Přehled:</strong> založení nového vydání, spuštění sběru zdrojů a generování AI návrhu s živým ukazatelem.</td></tr>
+      <tr><td><code>/podklady</code></td><td><strong>Podklady:</strong> nahrávání souborů (DOCX, PDF, Excel, PPTX, MSG/EML, TXT i ZIP balíky) pro aktuální číslo.</td></tr>
+      <tr><td><code>/zdroje</code></td><td><strong>Sledované zdroje:</strong> přidávání, filtrování a odebírání sledovaných webů s automatickým povolením domény.</td></tr>
+      <tr><td><code>/vydani/RRRR_MM</code></td><td><strong>Editor a náhled:</strong> úprava Markdown textu, živé náhledy PDF/Web/E-mail, revize a chat <em>AI Redaktor</em> s předáváním <em>AI Správci</em>.</td></tr>
+      <tr><td><code>/asistent</code></td><td><strong>AI Asistent:</strong> celostránkový chat s AI Redaktorem a schvalování změn kódu navržených AI Správcem (s rollbackem).</td></tr>
+      <tr><td><code>/adresy</code></td><td><strong>Adresář:</strong> správa příjemců 1. vlny, VV/sekretariátu i ostré rozesílky a export/import CSV.</td></tr>
+      <tr><td><code>/nastaveni</code></td><td><strong>Nastavení:</strong> pozdrav, podpis, AI klíč a model, pošta, uživatelé, záloha <code>.tar.gz</code> a stažení tohoto aktuálního PDF návodu.</td></tr>
+      <tr><td><code>/doctor</code></td><td><strong>Diagnostika:</strong> kontrola integrity databáze, fontů, WeasyPrintu, AI spojení a pošty.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Kompletní návod krok za krokem</h2>
+  <section>
+    {{ manual_body_html|safe }}
+  </section>
+</body>
+</html>

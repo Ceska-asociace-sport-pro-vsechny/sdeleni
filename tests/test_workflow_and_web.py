@@ -88,7 +88,7 @@ def test_web_studio_end_to_end(isolated_env):
     tok = get_or_create_setup_token(p)
     assert tok
 
-    assert __version__ == "3.1"
+    assert __version__ == "3.2"
 
     with TestClient(app) as client:
         # 1. Unauthenticated /healthz
@@ -853,3 +853,81 @@ def test_placeholder_from_address_auto_syncs_to_smtp_user(isolated_env):
         )
         assert r.status_code == 303 and "ok=" in r.headers["location"]
         assert load_config(p).editorial.from_address == "rozesilka@organizace.cz"
+
+
+def test_live_pdf_manual_download_and_dynamic_updates(isolated_env):
+    import io
+    from pypdf import PdfReader
+
+    with TestClient(app) as client:
+        # Nepřihlášený uživatel nesmí stáhnout interní návod s údaji instalace
+        r_unauth = client.get("/navod/pdf", follow_redirects=False)
+        assert r_unauth.status_code == 401
+
+        client.post(
+            "/setup",
+            data={
+                "display_name": "Správce",
+                "admin_email": "spravce@example.org",
+                "password": "sokol-beh-hora-louka-42",
+                "llm_provider": "gemini",
+                "llm_model": "gemini-4-hydrogen",
+                "llm_api_key": "AQ.SECRETMANUALKEY12345",
+                "mail_backend": "local_only",
+                "greeting": "Pohyb je život!",
+                "signature_name": "Václav Šercl",
+                "signature_role": "předseda ČASPV",
+            },
+            follow_redirects=False,
+        )
+
+        nast = client.get("/nastaveni")
+        assert nast.status_code == 200
+        assert 'href="/navod/pdf"' in nast.text
+        assert "Stáhnout aktuální návod (.pdf)" in nast.text
+        csrf = _extract_csrf(nast.text)
+
+        pdf_resp1 = client.get("/navod/pdf")
+        assert pdf_resp1.status_code == 200
+        assert pdf_resp1.headers["content-type"] == "application/pdf"
+        assert "no-store" in pdf_resp1.headers.get("cache-control", "")
+        assert f'filename="Navod_Sdeleni_CASPV_v{__version__}.pdf"' in pdf_resp1.headers.get("content-disposition", "")
+        assert pdf_resp1.content.startswith(b"%PDF-")
+
+        reader1 = PdfReader(io.BytesIO(pdf_resp1.content))
+        txt1 = "\n".join(page.extract_text() or "" for page in reader1.pages)
+        assert __version__ in txt1
+        assert "Pohyb je život!" in txt1
+        assert "gemini-4-hydrogen" in txt1
+        assert "spravce@example.org" in txt1
+        assert "AQ.SECRETMANUALKEY12345" not in txt1
+        assert "sokol-beh-hora-louka-42" not in txt1
+
+        # Po změně nastavení se další stažení návodu ihned přegeneruje s novými hodnotami
+        r_upd = client.post(
+            "/nastaveni",
+            data={
+                "csrf_token": csrf,
+                "greeting": "Sportu zdar a pohybu zvlášť!",
+                "signature_name": "Václav Šercl",
+                "signature_role": "předseda ČASPV",
+                "chairman_email": "predseda@example.org",
+                "from_address": "info@organizace.cz",
+                "llm_provider": "gemini",
+                "llm_model": "gemini-4-neon",
+                "monthly_budget_usd": "20",
+                "mail_backend": "local_only",
+            },
+            follow_redirects=False,
+        )
+        assert r_upd.status_code == 303
+
+        pdf_resp2 = client.get("/navod/pdf?inline=1")
+        assert pdf_resp2.status_code == 200
+        assert "inline;" in pdf_resp2.headers.get("content-disposition", "")
+        reader2 = PdfReader(io.BytesIO(pdf_resp2.content))
+        txt2 = "\n".join(page.extract_text() or "" for page in reader2.pages)
+        assert "Sportu zdar a pohybu zvlášť!" in txt2
+        assert "gemini-4-neon" in txt2
+        assert "predseda@example.org" in txt2
+        assert "AQ.SECRETMANUALKEY12345" not in txt2
