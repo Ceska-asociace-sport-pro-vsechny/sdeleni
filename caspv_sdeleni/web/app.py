@@ -90,7 +90,7 @@ from caspv_sdeleni.db import (
     update_job,
 )
 from caspv_sdeleni.doctor import run_doctor
-from caspv_sdeleni.harvester import harvest_local_podklady, harvest_web_sources, validate_safe_http_url
+from caspv_sdeleni.harvester import extract_zip_to_podklady, harvest_local_podklady, harvest_web_sources, validate_safe_http_url
 from caspv_sdeleni.llm import LLM_PROVIDER_CATALOG, LLMClient, build_word_diff_html, fetch_live_provider_models
 from caspv_sdeleni.mail import MAIL_PROVIDER_PRESETS, OutboundEmail, build_mail_adapter
 from caspv_sdeleni.paths import ensure_runtime_dirs, get_paths
@@ -757,20 +757,41 @@ async def podklady_upload(
     verify_csrf(request, user, csrf_token)
     p = ensure_runtime_dirs(get_paths())
     saved = 0
+    zip_unpacked = 0
+    zip_skipped = 0
     for uf in files:
         if not uf.filename:
             continue
         safe_name = Path(uf.filename).name
         if not safe_name or safe_name.startswith("."):
             continue
+        content = await uf.read()
+        if safe_name.lower().endswith(".zip"):
+            try:
+                extracted, skipped = extract_zip_to_podklady(content, p.podklady_dir)
+            except ValueError as exc:
+                return _redirect("/podklady", err=f"{safe_name}: {exc}")
+            saved += len(extracted)
+            zip_unpacked += len(extracted)
+            zip_skipped += len(skipped)
+            continue
         dest = (p.podklady_dir / safe_name).resolve()
         if not str(dest).startswith(str(p.podklady_dir.resolve())):
             raise HTTPException(status_code=400, detail="Neplatný název souboru.")
-        content = await uf.read()
         dest.write_bytes(content)
         saved += 1
     with db_session(p.db_path) as conn:
-        log_audit(conn, user["username"], "PODKLADY_UPLOADED", {"count": saved})
+        log_audit(
+            conn,
+            user["username"],
+            "PODKLADY_UPLOADED",
+            {"count": saved, "zip_unpacked": zip_unpacked, "zip_skipped": zip_skipped},
+        )
+    if zip_unpacked > 0:
+        extra = f", přeskočeno položek: {zip_skipped}" if zip_skipped else ""
+        return _redirect("/podklady", ok=f"Nahráno souborů: {saved} (z ZIP rozbaleno: {zip_unpacked}{extra}).")
+    if zip_skipped > 0 and saved == 0:
+        return _redirect("/podklady", err="ZIP archiv neobsahoval žádné podporované dokumenty.")
     return _redirect("/podklady", ok=f"Nahráno souborů: {saved}")
 
 
@@ -903,16 +924,18 @@ def sources_remove(
 
 
 @app.get("/vydani/{issue}", response_class=HTMLResponse)
-def editor_page(request: Request, issue: str):
+def editor_page(request: Request, issue: str, tab: str = ""):
     auth_res = _auth_or_redirect(request)
     if isinstance(auth_res, RedirectResponse):
         return auth_res
     p = get_paths()
     cfg = load_config(p)
+    active_tab = tab if tab in ("pdf", "web", "email", "audit", "chat") else "pdf"
     with db_session(p.db_path) as conn:
         row = ensure_issue(conn, issue, initial_markdown=_sample_markdown())
         cits = [dict(r) for r in conn.execute("SELECT * FROM claims_provenance WHERE issue = ? ORDER BY citation_id", (issue,)).fetchall()]
         revs = [dict(r) for r in conn.execute("SELECT id, author, note, created_at_utc FROM issue_revisions WHERE issue = ? ORDER BY id DESC LIMIT 12", (issue,)).fetchall()]
+        ed_msgs = list_assistant_messages(conn, "editor", limit=30)
     pdf_file = p.vydani_dir / issue / f"Sdeleni_CASPV_{issue}.pdf"
     if not pdf_file.exists():
         publish_issue(issue, row["current_markdown"], approved=False, cfg=cfg, paths=p)
@@ -928,6 +951,8 @@ def editor_page(request: Request, issue: str):
             "citations": cits,
             "revisions": revs,
             "diff_html": diff_html,
+            "editor_messages": ed_msgs,
+            "active_tab": active_tab,
         },
     )
 
@@ -1564,18 +1589,44 @@ def assistant_editor_chat(
     csrf_token: str = Form(...),
     issue: str = Form(...),
     prompt: str = Form(...),
+    next_url: str = Form(""),
 ):
     user = require_user(request)
     verify_csrf(request, user, csrf_token)
     actor = user.get("email") or user["username"]
+    clean_issue = issue.strip()
+    inline_target = f"/vydani/{clean_issue}?tab=chat"
+    target = inline_target if next_url.strip() == inline_target else f"/asistent?mode=editor&issue={quote(clean_issue)}"
+    accept_hdr = (request.headers.get("accept") or "").lower()
+    wants_json = "application/json" in accept_hdr or (request.headers.get("x-requested-with") or "").lower() == "fetch"
+    p = get_paths()
     try:
-        res = run_editor_assistant(issue=issue.strip(), user_prompt=prompt, actor=actor, paths=get_paths())
+        res = run_editor_assistant(issue=clean_issue, user_prompt=prompt, actor=actor, paths=p)
         meta = res.get("meta") or {}
+        if wants_json:
+            updated_markdown = ""
+            new_sha = ""
+            if meta.get("applied_bulletin"):
+                with db_session(p.db_path) as conn:
+                    row = ensure_issue(conn, clean_issue)
+                    updated_markdown = row.get("current_markdown") or ""
+                    new_sha = (row.get("current_sha256") or "")[:8]
+            return JSONResponse(
+                {
+                    "ok": True,
+                    "reply": res.get("reply", ""),
+                    "meta": meta,
+                    "updated_markdown": updated_markdown,
+                    "new_sha": new_sha,
+                }
+            )
         if meta.get("applied_bulletin"):
-            return _redirect(f"/asistent?mode=editor&issue={quote(issue.strip())}", ok="AI Redaktor text upravil, uložil revizi a přesázel PDF/DOCX/Web.")
-        return _redirect(f"/asistent?mode=editor&issue={quote(issue.strip())}", ok="AI Redaktor odpověděl.")
+            return _redirect(target, ok="AI Redaktor text upravil, uložil revizi a přesázel PDF/DOCX/Web.")
+        return _redirect(target, ok="AI Redaktor odpověděl.")
     except Exception as exc:
-        return _redirect(f"/asistent?mode=editor&issue={quote(issue.strip())}", err=f"AI Redaktor selhal: {exc}")
+        if wants_json:
+            return JSONResponse({"ok": False, "error": f"AI Redaktor selhal: {exc}"}, status_code=400)
+        return _redirect(target, err=f"AI Redaktor selhal: {exc}")
 
 
 @app.post("/asistent/spravce")

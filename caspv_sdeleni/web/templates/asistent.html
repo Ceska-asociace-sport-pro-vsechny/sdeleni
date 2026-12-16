@@ -40,7 +40,7 @@
     </div>
   </div>
 
-  <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px;max-height:460px;overflow:auto;padding:8px;background:#F7FAFE;border:1px solid var(--border);border-radius:8px;">
+  <div class="ai-chat-log" style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px;max-height:460px;overflow:auto;padding:8px;background:#F7FAFE;border:1px solid var(--border);border-radius:8px;">
     {% if not editor_messages %}
     <p style="color:var(--muted);margin:8px;">Zatím žádné zprávy. Napište například: <em>„Zkrať zprávu o seminářích, přidej pozdrav na konci a přesázej PDF“</em> nebo <em>„Změň podpis na Jana Nováková / redaktorka“</em>.</p>
     {% endif %}
@@ -74,14 +74,14 @@
     {% endfor %}
   </div>
 
-  <form method="post" action="/asistent/redaktor">
+  <form method="post" action="/asistent/redaktor" class="ai-chat-form">
     <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
     <input type="hidden" name="issue" value="{{ issue }}" />
     <div class="form-row">
-      <label for="editor_prompt">Pokyn pro AI Redaktora (úpravy se uloží ihned s možností 1klikem vrátit revizi)</label>
-      <textarea id="editor_prompt" name="prompt" class="form-control" rows="3" required placeholder="Popište česky, co má AI Redaktor upravit nebo ověřit..."></textarea>
+      <label for="editor_prompt">Pokyn nebo dotaz pro AI Redaktora (Enter = odeslat, Shift+Enter = nový řádek; úpravy textu se uloží ihned s možností 1klikem vrátit revizi)</label>
+      <textarea id="editor_prompt" name="prompt" class="form-control" rows="3" required placeholder="Popište česky, na co se chcete zeptat nebo co má AI Redaktor upravit..."></textarea>
     </div>
-    <button type="submit" class="btn btn-primary">Odeslat AI Redaktorovi</button>
+    <button type="submit" class="btn btn-primary" data-pending-text="AI píše…">Odeslat AI Redaktorovi</button>
   </form>
 </div>
 {% else %}

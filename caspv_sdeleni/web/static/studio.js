@@ -261,8 +261,126 @@ function initMailBackendFields() {
   sel.addEventListener("change", updateMailUi);
 }
 
+function _appendChatBubble(logEl, authorLabel, text, isUser) {
+  const wrap = document.createElement("div");
+  wrap.style.padding = "8px 10px";
+  wrap.style.borderRadius = "8px";
+  wrap.style.background = isUser ? "#E8F1FC" : "#FFFFFF";
+  wrap.style.border = "1px solid var(--border)";
+
+  const hdr = document.createElement("div");
+  hdr.style.fontSize = "0.78rem";
+  hdr.style.color = "var(--muted)";
+  hdr.style.marginBottom = "3px";
+  const strong = document.createElement("strong");
+  strong.textContent = authorLabel;
+  hdr.appendChild(strong);
+  hdr.appendChild(document.createTextNode(" · právě teď"));
+
+  const body = document.createElement("div");
+  body.style.whiteSpace = "pre-wrap";
+  body.style.fontSize = "0.9rem";
+  body.textContent = text;
+
+  wrap.appendChild(hdr);
+  wrap.appendChild(body);
+  logEl.appendChild(wrap);
+  logEl.scrollTop = logEl.scrollHeight;
+  return { wrap, body };
+}
+
+function initAiChatComposers() {
+  document.querySelectorAll("form.ai-chat-form").forEach((form) => {
+    const ta = form.querySelector('textarea[name="prompt"]');
+    const btn = form.querySelector('button[type="submit"]');
+    if (ta) {
+      ta.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
+          ev.preventDefault();
+          if (ta.value.trim()) {
+            if (typeof form.requestSubmit === "function") form.requestSubmit();
+            else form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+          }
+        }
+      });
+    }
+
+    const logEl = form.parentElement ? form.parentElement.querySelector(".ai-chat-log") : null;
+    if (!logEl || typeof window.fetch !== "function" || typeof window.FormData !== "function") {
+      form.addEventListener("submit", () => {
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = btn.getAttribute("data-pending-text") || "AI píše…";
+        }
+      });
+      return;
+    }
+
+    let inFlight = false;
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      if (inFlight) return;
+      const promptText = ta ? ta.value.trim() : "";
+      if (!promptText) return;
+
+      const fd = new FormData(form);
+      if (ta) ta.value = "";
+      logEl.querySelectorAll(":scope > p").forEach((p) => p.remove());
+
+      _appendChatBubble(logEl, "Vy", promptText, true);
+      const typingBubble = _appendChatBubble(logEl, "AI Redaktor", "AI píše…", false);
+
+      const origBtnText = btn ? btn.textContent : "";
+      inFlight = true;
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = btn.getAttribute("data-pending-text") || "AI píše…";
+      }
+
+      try {
+        const resp = await fetch(form.action, {
+          method: "POST",
+          headers: { Accept: "application/json", "X-Requested-With": "fetch" },
+          body: fd,
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+          typingBubble.body.textContent = data.error || "Chyba při komunikaci s AI Redaktorem.";
+          typingBubble.wrap.style.borderColor = "#DC2626";
+          typingBubble.wrap.style.background = "#FEECEC";
+        } else {
+          typingBubble.body.textContent = data.reply || "Hotovo.";
+          const mdArea = document.getElementById("md-editor");
+          if (data.meta && data.meta.applied_bulletin && mdArea && data.updated_markdown) {
+            mdArea.value = data.updated_markdown;
+            ["#pane-pdf iframe", "#pane-web iframe", "#pane-email iframe"].forEach((sel) => {
+              const fr = document.querySelector(sel);
+              if (fr && fr.src && data.new_sha) {
+                fr.src = fr.src.replace(/([?&]v=)[^&]*/, "$1" + encodeURIComponent(data.new_sha));
+              }
+            });
+          }
+        }
+      } catch (err) {
+        typingBubble.body.textContent = "Nepodařilo se spojit se serverem.";
+        typingBubble.wrap.style.borderColor = "#DC2626";
+        typingBubble.wrap.style.background = "#FEECEC";
+      } finally {
+        inFlight = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = origBtnText || "Odeslat AI Redaktorovi";
+        }
+        logEl.scrollTop = logEl.scrollHeight;
+        if (ta) ta.focus();
+      }
+    });
+  });
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   initDropzone();
   initLlmProviderModelPicker();
   initMailBackendFields();
+  initAiChatComposers();
 });

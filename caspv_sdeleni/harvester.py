@@ -17,6 +17,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +38,25 @@ PROMPT_INJECTION_PATTERNS = [
     re.compile(r"(?:pošli|odešli|vypiš|exfiltrate)\s+(?:mi\s+)?(?:hesl[ao]|token|api[_\s-]?key|secret)", re.IGNORECASE),
     re.compile(r"system\s*prompt\s*override", re.IGNORECASE),
 ]
+
+SUPPORTED_PODKLADY_EXTS = {
+    ".docx",
+    ".pdf",
+    ".xlsx",
+    ".xls",
+    ".pptx",
+    ".msg",
+    ".eml",
+    ".txt",
+    ".md",
+    ".csv",
+    ".html",
+    ".htm",
+}
+ZIP_MAX_FILES = 150
+ZIP_MAX_SINGLE_BYTES = 25 * 1024 * 1024
+ZIP_MAX_TOTAL_BYTES = 100 * 1024 * 1024
+_SAFE_ZIP_CHAR_RE = re.compile(r"[^A-Za-z0-9._ \-áčďéěíňóřšťúůýžÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ]")
 
 HTTP_HEADERS = {
     "User-Agent": (
@@ -204,7 +224,90 @@ def fetch_url_text(url: str, timeout: int = 15, max_chars: int = 10000) -> dict[
     }
 
 
-def extract_bytes_text(filename: str, data: bytes, max_chars: int = 18000) -> tuple[str, list[str]]:
+def _iter_safe_zip_entries(
+    zip_bytes: bytes,
+    max_files: int = ZIP_MAX_FILES,
+    max_single_bytes: int = ZIP_MAX_SINGLE_BYTES,
+    max_total_bytes: int = ZIP_MAX_TOTAL_BYTES,
+) -> tuple[list[tuple[list[str], bytes]], list[str]]:
+    """Bezpečně rozbalí položky ZIP archivu s ochranou proti Zip Slip, zip bombám a nepovoleným příponám."""
+    entries: list[tuple[list[str], bytes]] = []
+    skipped: list[str] = []
+    total_bytes = 0
+
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(zip_bytes))
+    except zipfile.BadZipFile as exc:
+        raise ValueError("Nahraný soubor není platný ZIP archiv.") from exc
+
+    with zf:
+        for info in zf.infolist():
+            if info.is_dir():
+                continue
+            raw_name = info.filename or ""
+            normalized = raw_name.replace("\\", "/")
+            if normalized.startswith("/"):
+                skipped.append(f"{raw_name} (nebezpečná absolutní cesta)")
+                continue
+            parts = [p for p in normalized.split("/") if p and p != "."]
+            if not parts or any(p == ".." or ":" in p for p in parts):
+                skipped.append(f"{raw_name} (zablokovaná cesta mimo složku)")
+                continue
+            if any(p == "__MACOSX" or p.startswith(".") for p in parts):
+                continue
+
+            ext = Path(parts[-1]).suffix.lower()
+            if ext not in SUPPORTED_PODKLADY_EXTS:
+                skipped.append(f"{raw_name} (nepodporovaná přípona {ext or 'bez přípony'})")
+                continue
+
+            if len(entries) >= max_files:
+                skipped.append(f"Dosažen limit {max_files} souborů v ZIP archivu.")
+                break
+
+            try:
+                with zf.open(info, "r") as member_f:
+                    data = member_f.read(max_single_bytes + 1)
+            except RuntimeError as exc:
+                skipped.append(f"{raw_name} (zaheslovaný nebo nečitelný záznam: {exc})")
+                continue
+
+            if len(data) > max_single_bytes:
+                skipped.append(f"{raw_name} (překročen limit velikosti jednoho souboru)")
+                continue
+            if total_bytes + len(data) > max_total_bytes:
+                skipped.append("Překročen celkový limit rozbalené velikosti ZIP archivu.")
+                break
+
+            total_bytes += len(data)
+            entries.append((parts, data))
+
+    return entries, skipped
+
+
+def extract_zip_to_podklady(zip_bytes: bytes, dest_dir: Path) -> tuple[list[str], list[str]]:
+    """Rozbalí bezpečné podporované dokumenty ze ZIP archivu do složky podkladů."""
+    entries, skipped = _iter_safe_zip_entries(zip_bytes)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    root = dest_dir.resolve()
+    saved: list[str] = []
+
+    for parts, data in entries:
+        joined = "__".join(_SAFE_ZIP_CHAR_RE.sub("_", p).strip(" ._") or "soubor" for p in parts)
+        stem = Path(joined).stem[:110] or "soubor"
+        ext = Path(parts[-1]).suffix.lower()
+        safe_name = f"{stem}{ext}"
+        target = (root / safe_name).resolve()
+        if target.parent != root:
+            skipped.append(f"{'/'.join(parts)} (neplatná cílová cesta)")
+            continue
+        target.write_bytes(data)
+        saved.append(safe_name)
+
+    return saved, skipped
+
+
+def extract_bytes_text(filename: str, data: bytes, max_chars: int = 18000, _depth: int = 0) -> tuple[str, list[str]]:
     """Vytěží čistý sanitizovaný text z nahraných podkladů i e-mailových příloh."""
     ext = Path(filename).suffix.lower()
     raw_text = ""
@@ -285,7 +388,7 @@ def extract_bytes_text(filename: str, data: bytes, max_chars: int = 18000) -> tu
                     chunks.append(part.get_content())
                 elif part.get_filename():
                     att_data = part.get_payload(decode=True) or b""
-                    att_txt, att_w = extract_bytes_text(part.get_filename(), att_data, max_chars=6000)
+                    att_txt, att_w = extract_bytes_text(part.get_filename(), att_data, max_chars=6000, _depth=_depth + 1)
                     extra_warnings.extend(att_w)
                     if att_txt:
                         chunks.append(f"[Příloha {part.get_filename()}]:\n{att_txt}")
@@ -299,11 +402,22 @@ def extract_bytes_text(filename: str, data: bytes, max_chars: int = 18000) -> tu
                 att_name = getattr(att, "longFilename", None) or getattr(att, "shortFilename", None) or ""
                 att_data = getattr(att, "data", None)
                 if att_name and isinstance(att_data, (bytes, bytearray)):
-                    att_txt, att_w = extract_bytes_text(att_name, bytes(att_data), max_chars=6000)
+                    att_txt, att_w = extract_bytes_text(att_name, bytes(att_data), max_chars=6000, _depth=_depth + 1)
                     extra_warnings.extend(att_w)
                     if att_txt:
                         chunks.append(f"[Příloha {att_name}]:\n{att_txt}")
             raw_text = "\n".join(chunks)
+        elif ext == ".zip" and _depth < 2:
+            entries, z_warns = _iter_safe_zip_entries(data, max_files=40, max_total_bytes=30 * 1024 * 1024)
+            extra_warnings.extend(z_warns[:10])
+            chunks: list[str] = []
+            for parts, member_bytes in entries:
+                member_name = "/".join(parts)
+                m_txt, m_w = extract_bytes_text(parts[-1], member_bytes, max_chars=4000, _depth=_depth + 1)
+                extra_warnings.extend(m_w)
+                if m_txt:
+                    chunks.append(f"[ZIP: {member_name}]:\n{m_txt}")
+            raw_text = "\n\n".join(chunks)
         else:
             extra_warnings.append(f"Nepodporovaná přípona souboru: {ext}")
     except Exception as exc:

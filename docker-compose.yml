@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: caspv-sdeleni-studio:2.5
+    image: caspv-sdeleni-studio:2.6
     container_name: caspv-sdeleni
     restart: unless-stopped
     user: "1000:1000"

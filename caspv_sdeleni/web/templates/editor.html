@@ -39,7 +39,7 @@
       <textarea id="md-editor" name="markdown" class="editor-area">{{ row.current_markdown }}</textarea>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
         <button type="submit" class="btn btn-primary">Uložit text a přesázet PDF + DOCX</button>
-        <a href="/asistent?mode=editor&issue={{ issue }}" class="btn">Chat s AI Redaktorem &rarr;</a>
+        <button type="button" class="btn" onclick="switchPreviewTab('chat', document.getElementById('tab-btn-chat'))">Chat s AI Redaktorem</button>
         <a href="/vydani/{{ issue }}/rozesilka" class="btn btn-accent">Přejít na schválení a rozesílku &rarr;</a>
       </div>
     </form>
@@ -81,10 +81,11 @@
 
   <div class="card">
     <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;align-items:center;">
-      <button type="button" class="btn btn-sm btn-primary preview-tab-btn" onclick="switchPreviewTab('pdf', this)">Živé PDF</button>
-      <button type="button" class="btn btn-sm preview-tab-btn" onclick="switchPreviewTab('web', this)">Web HTML5</button>
-      <button type="button" class="btn btn-sm preview-tab-btn" onclick="switchPreviewTab('email', this)">Náhled E-mailu</button>
-      <button type="button" class="btn btn-sm preview-tab-btn" onclick="switchPreviewTab('audit', this)">Audit rozporů</button>
+      <button type="button" class="btn btn-sm {% if active_tab == 'pdf' %}btn-primary{% endif %} preview-tab-btn" onclick="switchPreviewTab('pdf', this)">Živé PDF</button>
+      <button type="button" class="btn btn-sm {% if active_tab == 'web' %}btn-primary{% endif %} preview-tab-btn" onclick="switchPreviewTab('web', this)">Web HTML5</button>
+      <button type="button" class="btn btn-sm {% if active_tab == 'email' %}btn-primary{% endif %} preview-tab-btn" onclick="switchPreviewTab('email', this)">Náhled E-mailu</button>
+      <button type="button" class="btn btn-sm {% if active_tab == 'audit' %}btn-primary{% endif %} preview-tab-btn" onclick="switchPreviewTab('audit', this)">Audit rozporů</button>
+      <button id="tab-btn-chat" type="button" class="btn btn-sm {% if active_tab == 'chat' %}btn-primary{% endif %} preview-tab-btn" onclick="switchPreviewTab('chat', this)">AI Redaktor (Chat)</button>
       <span style="flex:1;"></span>
       <a href="/vydani/{{ issue }}/soubor/pdf" class="btn btn-sm">PDF</a>
       <a href="/vydani/{{ issue }}/soubor/docx" class="btn btn-sm">DOCX</a>
@@ -92,16 +93,16 @@
       <a href="/vydani/{{ issue }}/soubor/boldem_html" class="btn btn-sm">Boldem</a>
     </div>
 
-    <div id="pane-pdf" class="preview-pane">
+    <div id="pane-pdf" class="preview-pane" {% if active_tab != 'pdf' %}style="display:none;"{% endif %}>
       <iframe class="preview-frame" src="/vydani/{{ issue }}/soubor/pdf?inline=1&v={{ row.current_sha256[:8] }}" title="Náhled PDF"></iframe>
     </div>
-    <div id="pane-web" class="preview-pane" style="display:none;">
+    <div id="pane-web" class="preview-pane" {% if active_tab != 'web' %}style="display:none;"{% endif %}>
       <iframe class="preview-frame" src="/vydani/{{ issue }}/soubor/web?inline=1&v={{ row.current_sha256[:8] }}" title="Náhled Web HTML5"></iframe>
     </div>
-    <div id="pane-email" class="preview-pane" style="display:none;">
+    <div id="pane-email" class="preview-pane" {% if active_tab != 'email' %}style="display:none;"{% endif %}>
       <iframe class="preview-frame" src="/vydani/{{ issue }}/soubor/email_preview?inline=1&v={{ row.current_sha256[:8] }}" title="Náhled e-mailu"></iframe>
     </div>
-    <div id="pane-audit" class="preview-pane" style="display:none;">
+    <div id="pane-audit" class="preview-pane" {% if active_tab != 'audit' %}style="display:none;"{% endif %}>
       <h3>Interní audit a rozpory (CoVe)</h3>
       <pre style="white-space:pre-wrap;font-size:0.86rem;">{{ row.audit_markdown or "Zatím bez auditních záznamů." }}</pre>
       {% if revisions %}
@@ -126,6 +127,41 @@
         </tbody>
       </table>
       {% endif %}
+    </div>
+
+    <div id="pane-chat" class="preview-pane" {% if active_tab != 'chat' %}style="display:none;"{% endif %}>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+        <h3 style="margin:0;">Konverzace s AI Redaktorem ({{ issue }})</h3>
+        <a href="/asistent?mode=editor&issue={{ issue }}" style="font-size:0.84rem;">Otevřít na celou stránku &rarr;</a>
+      </div>
+      <div class="ai-chat-log" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;max-height:390px;overflow:auto;padding:8px;background:#F7FAFE;border:1px solid var(--border);border-radius:8px;">
+        {% if not editor_messages %}
+        <p style="color:var(--muted);margin:6px;">Napište AI Redaktorovi cokoliv – můžete se nejprve jen zeptat (<em>„Co v tomto vydání chybí?“</em>) nebo dát rovnou pokyn k úpravě.</p>
+        {% endif %}
+        {% for m in editor_messages %}
+        <div style="padding:8px 10px;border-radius:8px;background:{{ '#E8F1FC' if m.role == 'user' else '#FFFFFF' }};border:1px solid var(--border);">
+          <div style="font-size:0.78rem;color:var(--muted);margin-bottom:3px;"><strong>{{ m.author }}</strong> &middot; {{ m.created_at_utc[:16].replace("T", " ") }}</div>
+          <div style="white-space:pre-wrap;font-size:0.9rem;">{{ m.content }}</div>
+          {% if m.role == 'assistant' and m.meta and m.meta.applied_bulletin and m.meta.rollback_rev_id %}
+          <form method="post" action="/vydani/{{ m.meta.issue or issue }}/obnovit-revizi" style="margin-top:6px;">
+            <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+            <input type="hidden" name="rev_id" value="{{ m.meta.rollback_rev_id }}" />
+            <button type="submit" class="btn btn-sm">Vrátit předchozí revizi</button>
+          </form>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      <form method="post" action="/asistent/redaktor" class="ai-chat-form">
+        <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
+        <input type="hidden" name="issue" value="{{ issue }}" />
+        <input type="hidden" name="next_url" value="/vydani/{{ issue }}?tab=chat" />
+        <div class="form-row" style="margin-bottom:8px;">
+          <label for="inline_editor_prompt">Zpráva pro AI Redaktora (Enter = odeslat, Shift+Enter = nový řádek)</label>
+          <textarea id="inline_editor_prompt" name="prompt" class="form-control" rows="2" required placeholder="Zeptejte se nebo napište, co upravit…"></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary" data-pending-text="AI píše…">Odeslat AI Redaktorovi</button>
+      </form>
     </div>
   </div>
 </div>

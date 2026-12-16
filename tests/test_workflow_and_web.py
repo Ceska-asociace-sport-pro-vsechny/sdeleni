@@ -88,7 +88,7 @@ def test_web_studio_end_to_end(isolated_env):
     tok = get_or_create_setup_token(p)
     assert tok
 
-    assert __version__ == "2.5"
+    assert __version__ == "2.6"
 
     with TestClient(app) as client:
         # 1. Unauthenticated /healthz
@@ -537,3 +537,117 @@ def test_editor_compiled_by_and_setup_url_token_paste(isolated_env):
             assert row["compiled_by"] == "Jan Redaktor"
         web_html = (p.vydani_dir / "2027_06" / "Web_Sdeleni_CASPV_2027_06.html").read_text(encoding="utf-8")
         assert "Jan Redaktor" in web_html
+
+
+def test_zip_upload_unpacks_and_blocks_zip_slip(isolated_env):
+    import io
+    import zipfile
+    from caspv_sdeleni.harvester import extract_bytes_text
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("kraj_praha/pozvanka.txt", "Pozvánka na krajskou soutěž v Praze dne 14. 5. 2027.")
+        zf.writestr("__MACOSX/._pozvanka.txt", b"junk")
+        zf.writestr("malware.exe", b"MZ")
+        zf.writestr("../../unik.txt", "utok mimo slozku")
+    zip_bytes = buf.getvalue()
+
+    txt_from_zip, z_warns = extract_bytes_text("balicek.zip", zip_bytes)
+    assert "Pozvánka na krajskou soutěž v Praze" in txt_from_zip
+    assert not any("Nepodporovaná přípona souboru: .zip" in w for w in z_warns)
+
+    p = get_paths()
+    with TestClient(app) as client:
+        client.post(
+            "/setup",
+            data={
+                "display_name": "Správce",
+                "admin_email": "spravce@example.org",
+                "password": "sokol-beh-hora-louka-42",
+                "mail_backend": "local_only",
+                "greeting": "Pohyb je život!",
+                "signature_name": "Václav Šercl",
+                "signature_role": "předseda ČASPV",
+            },
+            follow_redirects=False,
+        )
+        pod = client.get("/podklady")
+        assert pod.status_code == 200
+        assert ".zip" in pod.text
+        csrf = _extract_csrf(pod.text)
+
+        up = client.post(
+            "/podklady/upload",
+            data={"csrf_token": csrf},
+            files=[("files", ("balicek.zip", zip_bytes, "application/zip"))],
+        )
+        assert up.status_code == 200
+        assert "kraj_praha__pozvanka.txt" in up.text
+        assert (p.podklady_dir / "kraj_praha__pozvanka.txt").exists()
+        assert "Pozvánka na krajskou soutěž v Praze" in (p.podklady_dir / "kraj_praha__pozvanka.txt").read_text(encoding="utf-8")
+        assert not (p.podklady_dir / "malware.exe").exists()
+        assert not any("._pozvanka" in f.name for f in p.podklady_dir.iterdir())
+        assert not (p.app_root / "unik.txt").exists()
+        assert not (p.app_root.parent / "unik.txt").exists()
+
+
+def test_editor_inline_ai_chat_tab_redirects_back_to_editor(isolated_env, monkeypatch):
+    from caspv_sdeleni.assistant import EditorAssistantOutput
+    from caspv_sdeleni.config import save_secrets
+    from caspv_sdeleni.llm import LLMClient
+
+    p = get_paths()
+    save_secrets({"llm_api_key": "fake-key"}, p)
+
+    def fake_call_structured(self, conn, issue, phase, system_prefix, user_content, model_cls):
+        return EditorAssistantOutput(reply_cs="Rád poradím, zatím text neměním.")
+
+    monkeypatch.setattr(LLMClient, "_call_structured", fake_call_structured)
+
+    with TestClient(app) as client:
+        client.post(
+            "/setup",
+            data={
+                "display_name": "Správce",
+                "admin_email": "spravce@example.org",
+                "password": "sokol-beh-hora-louka-42",
+                "mail_backend": "local_only",
+                "greeting": "Pohyb je život!",
+                "signature_name": "Václav Šercl",
+                "signature_role": "předseda ČASPV",
+            },
+            follow_redirects=False,
+        )
+        ed = client.get("/vydani/2027_08?tab=chat")
+        assert ed.status_code == 200
+        assert 'id="pane-chat"' in ed.text and "ai-chat-log" in ed.text
+        csrf = _extract_csrf(ed.text)
+
+        # JSON no-reload požadavek z inline chatu
+        json_r = client.post(
+            "/asistent/redaktor",
+            headers={"Accept": "application/json", "X-Requested-With": "fetch"},
+            data={"csrf_token": csrf, "issue": "2027_08", "prompt": "Co chybí?", "next_url": "/vydani/2027_08?tab=chat"},
+        )
+        assert json_r.status_code == 200
+        payload = json_r.json()
+        assert payload["ok"] is True
+        assert payload["reply"] == "Rád poradím, zatím text neměním."
+
+        # Běžný formulářový POST se vrátí přesně zpět na ?tab=chat
+        form_r = client.post(
+            "/asistent/redaktor",
+            data={"csrf_token": csrf, "issue": "2027_08", "prompt": "A ještě tip?", "next_url": "/vydani/2027_08?tab=chat"},
+            follow_redirects=False,
+        )
+        assert form_r.status_code == 303
+        assert form_r.headers["location"].startswith("/vydani/2027_08?tab=chat")
+
+        # Podvržené next_url nesmí způsobit open redirect
+        evil_r = client.post(
+            "/asistent/redaktor",
+            data={"csrf_token": csrf, "issue": "2027_08", "prompt": "Test", "next_url": "https://evil.example/phish"},
+            follow_redirects=False,
+        )
+        assert evil_r.status_code == 303
+        assert evil_r.headers["location"].startswith("/asistent?mode=editor&issue=2027_08")

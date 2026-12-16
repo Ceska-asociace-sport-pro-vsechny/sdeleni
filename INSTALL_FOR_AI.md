@@ -1,6 +1,6 @@
 # INSTALL_FOR_AI.md — Instalační a migrační návod pro AI agenta
 
-Tento návod je určen AI asistentovi, který má za úkol nasadit **Sdělení ČASPV 2.5 (Redakční studio)** na nový počítač nebo Linux server pro jiného správce/redaktora.
+Tento návod je určen AI asistentovi, který má za úkol nasadit **Sdělení ČASPV 2.6 (Redakční studio)** na nový počítač nebo Linux server pro jiného správce/redaktora.
 
 ## Krok 1: Ověření prerekvizit
 Ověř, že na cílovém stroji běží Docker Engine a Docker Compose v2:

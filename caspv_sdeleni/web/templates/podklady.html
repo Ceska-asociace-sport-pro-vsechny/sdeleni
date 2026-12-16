@@ -2,7 +2,7 @@
 {% block content %}
 <div class="card">
   <h1>Podklady pro vydání ({{ current_issue }})</h1>
-  <p>Nahrajte dokumenty od oddílů a komisí (<code>.docx</code>, <code>.pdf</code>, <code>.xlsx</code>, <code>.xls</code>, <code>.pptx</code>, <code>.msg</code>, <code>.eml</code>, <code>.txt</code>). Vše zůstává bezpečně uvnitř kontejneru.</p>
+  <p>Nahrajte dokumenty od oddílů a komisí (<code>.docx</code>, <code>.pdf</code>, <code>.xlsx</code>, <code>.xls</code>, <code>.pptx</code>, <code>.msg</code>, <code>.eml</code>, <code>.txt</code> i hromadný balík <code>.zip</code> – automaticky se bezpečně rozbalí). Vše zůstává bezpečně uvnitř kontejneru.</p>
 
   <form id="podklady-upload-form" method="post" action="/podklady/upload" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />

@@ -1,4 +1,4 @@
-# Příručka redaktora – Sdělení ČASPV 2.5
+# Příručka redaktora – Sdělení ČASPV 2.6
 
 Vítejte v webovém **Redakčním studiu Sdělení ČASPV**. Vše ovládáte jednoduše v internetovém prohlížeči bez znalosti programování nebo příkazové řádky.
 
@@ -13,7 +13,7 @@ Vítejte v webovém **Redakčním studiu Sdělení ČASPV**. Vše ovládáte jed
 
 ## 2. Jak vložit podklady pro nové číslo
 1. V horním menu klikněte na **Podklady**.
-2. Přetáhněte soubory od oddílů a komisí myší do rámečku (podporovány jsou Word `.docx`, `.pdf`, Excel `.xlsx`/`.xls`, prezentace `.pptx`, uložené e-maily `.msg`/`.eml` a `.txt`).
+2. Přetáhněte soubory od oddílů a komisí myší do rámečku (podporovány jsou Word `.docx`, `.pdf`, Excel `.xlsx`/`.xls`, prezentace `.pptx`, uložené e-maily `.msg`/`.eml`, `.txt` i hromadné balíky `.zip`, které se samy bezpečně rozbalí).
 3. Na stránce **Přehled** klikněte na **„Posbírat zdroje a vygenerovat návrh (AI)“**. Průběh uvidíte živě na ukazateli.
 
 ## 2B. Sledované zdroje (`/zdroje`)
@@ -30,7 +30,7 @@ V horním menu klikněte na **Sledované zdroje**:
 5. V pravém panelu na záložce **Audit rozporů** se kdykoli můžete vrátit ke starší uložené verzi jediným kliknutím.
 
 ## 3B. Přímý chat s AI Redaktorem a AI Správcem (`AI Asistent`)
-V horním menu klikněte na **AI Asistent**:
+V horním menu klikněte na **AI Asistent** (nebo rovnou v **Editoru a náhledu** na záložku **AI Redaktor (Chat)** vpravo):
 - **AI Redaktor (Sdělení):** Napište česky požadavek na úpravu bulletinu, pozdravu, podpisu nebo pravidel. AI text ihned uloží jako novou revizi a přesází PDF, DOCX i Web (změny ve Sdělení nevyžadují schválení správce a jedním kliknutím je můžete vrátit zpět).
 - **AI Správce (Kód aplikace):** Potřebujete upravit vzhled PDF, přidat nové tlačítko nebo změnit chování webu? Popište požadavek AI Správci. Ten návrh nejprve ověří v izolovaném pískovišti a **správce systému** ho následně jedním kliknutím schválí, nasadí do Gitu (s možností vrácení zpět) nebo zamítne.
 
