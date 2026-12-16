@@ -18,7 +18,11 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     cfg_dir = app_root / "config"
     data_dir = app_root / "data"
     assets_dir = app_root / "assets"
-    shutil.copytree(STUDIO_ROOT / "config", cfg_dir)
+    shutil.copytree(
+        STUDIO_ROOT / "config",
+        cfg_dir,
+        ignore=shutil.ignore_patterns(".master.key", "secrets.enc", "adresy_rozesilky.csv", "*.bak"),
+    )
     shutil.copytree(STUDIO_ROOT / "assets", assets_dir)
     (data_dir / "podklady").mkdir(parents=True, exist_ok=True)
     (data_dir / "vydani").mkdir(parents=True, exist_ok=True)

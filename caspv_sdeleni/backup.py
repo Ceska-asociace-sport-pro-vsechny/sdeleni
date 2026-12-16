@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import shutil
 import sqlite3
 import tarfile
@@ -55,16 +56,20 @@ def restore_backup(archive_path: Path, paths: RuntimePaths | None = None) -> dic
     with tempfile.TemporaryDirectory(prefix="caspv-restore-") as tmp_str:
         tmp = Path(tmp_str)
         with tarfile.open(archive_path, "r:gz") as tar:
+            supports_filter = "filter" in inspect.signature(tar.extract).parameters
             for member in tar.getmembers():
-                # Tvrdá ochrana proti path traversal a symlinkům v archivu
-                if member.issym() or member.islnk():
+                # Tvrdá ochrana proti path traversal, symlinkům a speciálním souborům v archivu
+                if member.issym() or member.islnk() or not (member.isreg() or member.isdir()):
                     continue
                 rel = Path(member.name)
                 if rel.is_absolute() or ".." in rel.parts:
                     raise ValueError(f"Nebezpečná cesta v archivu: {member.name}")
                 if not (member.name.startswith("config/") or member.name == "config" or member.name.startswith("data/")):
                     continue
-                tar.extract(member, path=tmp, filter="data")
+                if supports_filter:
+                    tar.extract(member, path=tmp, filter="data")
+                else:
+                    tar.extract(member, path=tmp)
 
         # Obnova config/
         cfg_src = tmp / "config"

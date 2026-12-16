@@ -53,6 +53,45 @@ Předej uživateli:
 2. jednorázový `setup-token` vypsaný v Kroku 4,
 3. krátkou připomínku, aby si po nastavení stáhl první zálohu tlačítkem v **Nastavení → Stáhnout přenosnou zálohu**.
 
+## Alternativa bez Dockeru (Debian 12+ / Ubuntu / Incus / LXC kontejner, vč. ARM64)
+Pokud na cílovém serveru neběží Docker, nainstaluj studio přímo dovnitř kontejneru nebo VM do `/app`:
+1. Systémové balíčky (pro WeasyPrint PDF/UA a české fonty):
+   ```bash
+   apt-get update && apt-get install -y --no-install-recommends \
+     python3 python3-venv python3-pip git ca-certificates curl \
+     libpango-1.0-0 libpangoft2-1.0-0 libpangocairo-1.0-0 \
+     libcairo2 libgdk-pixbuf-2.0-0 libffi-dev shared-mime-info \
+     fonts-liberation fonts-dejavu-core fontconfig \
+     && fc-cache -f
+   ```
+2. Uživatel `appuser`, čistý klon do `/app` a virtuální prostředí `/app/.venv`:
+   ```bash
+   useradd -r -s /bin/bash -m appuser
+   git clone https://github.com/Ceska-asociace-sport-pro-vsechny/sdeleni.git /app
+   mkdir -p /app/data/podklady /app/data/vydani /app/data/backups
+   cp /app/config/adresy_rozesilky.example.csv /app/config/adresy_rozesilky.csv
+   chown -R appuser:appuser /app
+
+   su - appuser -c "cd /app && python3 -m venv /app/.venv && \
+     /app/.venv/bin/pip install --upgrade pip setuptools wheel && \
+     /app/.venv/bin/pip install -r /app/requirements.txt && \
+     /app/.venv/bin/pip install --no-deps --no-build-isolation -e /app"
+   ```
+3. Soubor `/app/.env` (`chmod 600`, vlastník `appuser:appuser`):
+   ```env
+   CASPV_APP_ROOT=/app
+   CASPV_CONFIG_DIR=/app/config
+   CASPV_DATA_DIR=/app/data
+   CASPV_ASSETS_DIR=/app/assets
+   CASPV_BASE_URL=http://localhost:8080
+   ```
+4. Systemd služba `/etc/systemd/system/caspv-sdeleni-studio.service` (`User=appuser`, `WorkingDirectory=/app`, `EnvironmentFile=/app/.env`, `ExecStart=/app/.venv/bin/caspv serve --host 0.0.0.0 --port 8080`), poté:
+   ```bash
+   systemctl daemon-reload && systemctl enable --now caspv-sdeleni-studio
+   su - appuser -c "CASPV_APP_ROOT=/app /app/.venv/bin/caspv doctor --json"
+   su - appuser -c "CASPV_APP_ROOT=/app /app/.venv/bin/caspv setup-token"
+   ```
+
 ## Migrace z jiného serveru (1 archiv)
 ```bash
 # Na původním serveru:
