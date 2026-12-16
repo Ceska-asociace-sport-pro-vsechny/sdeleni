@@ -88,7 +88,7 @@ def test_web_studio_end_to_end(isolated_env):
     tok = get_or_create_setup_token(p)
     assert tok
 
-    assert __version__ == "2.9"
+    assert __version__ == "3.0"
 
     with TestClient(app) as client:
         # 1. Unauthenticated /healthz
@@ -144,6 +144,8 @@ def test_web_studio_end_to_end(isolated_env):
         ed = client.get("/vydani/2027_04")
         assert ed.status_code == 200
         assert "Návrh úpravy od AI" in ed.text
+        assert "ai-guided-status" in ed.text and "ai-busy-form" in ed.text
+        assert "Zkrátit (Smart Brevity)" in ed.text and "Zkraťit" not in ed.text
 
         client.post("/vydani/2027_04/staging", data={"csrf_token": csrf, "decision": "accept"})
         pdf_resp = client.get("/vydani/2027_04/soubor/pdf")

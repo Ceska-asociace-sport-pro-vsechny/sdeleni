@@ -63,21 +63,34 @@
     }
 
     .doc-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+      display: table;
+      width: 100%;
+      table-layout: fixed;
       border-bottom: 2pt solid {{ primary_color }};
       padding-bottom: 8pt;
       margin-bottom: 12pt;
     }
-    .doc-header-brand {
-      display: flex;
-      align-items: center;
-      gap: 10pt;
+    .doc-header-logo-cell {
+      display: table-cell;
+      width: 46pt;
+      vertical-align: middle;
+      padding-right: 10pt;
     }
     .doc-header-logo {
-      height: 34pt;
-      width: auto;
+      display: block;
+      width: 36pt;
+      height: 36pt;
+    }
+    .doc-header-title-cell {
+      display: table-cell;
+      vertical-align: middle;
+      padding-right: 10pt;
+    }
+    .doc-header-status-cell {
+      display: table-cell;
+      width: 96pt;
+      vertical-align: middle;
+      text-align: right;
     }
     .doc-kicker {
       font-size: 8pt;
@@ -93,6 +106,8 @@
       color: {{ primary_color }};
     }
     .doc-status-pill {
+      display: inline-block;
+      white-space: nowrap;
       font-size: 8pt;
       font-weight: bold;
       padding: 3pt 8pt;
@@ -210,16 +225,18 @@
 </head>
 <body>
   <div class="doc-header">
-    <div class="doc-header-brand">
-      {% if logo_uri %}
+    {% if logo_uri %}
+    <div class="doc-header-logo-cell">
       <img class="doc-header-logo" src="{{ logo_uri }}" alt="Logo {{ org.short_name }}" />
-      {% endif %}
-      <div>
-        <div class="doc-kicker">{{ org.name }}</div>
-        <h1 class="doc-title">{{ doc_title }}</h1>
-      </div>
     </div>
-    <div class="doc-status-pill">{{ badge_text }}</div>
+    {% endif %}
+    <div class="doc-header-title-cell">
+      <div class="doc-kicker">{{ org.name }}</div>
+      <h1 class="doc-title">{{ doc_title }}</h1>
+    </div>
+    <div class="doc-header-status-cell">
+      <span class="doc-status-pill">{{ badge_text }}</span>
+    </div>
   </div>
 
   {% for sec in sections %}

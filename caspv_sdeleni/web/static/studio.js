@@ -378,9 +378,48 @@ function initAiChatComposers() {
   });
 }
 
+function initAiBusyForms() {
+  document.querySelectorAll("form.ai-busy-form").forEach((form) => {
+    let lastClickedBtn = null;
+    form.querySelectorAll('button[type="submit"], input[type="submit"]').forEach((btn) => {
+      btn.addEventListener("click", () => {
+        lastClickedBtn = btn;
+      });
+    });
+    form.addEventListener("submit", (ev) => {
+      const submitter = ev.submitter || lastClickedBtn;
+      if (submitter && submitter.name) {
+        let hidden = form.querySelector('input[type="hidden"][data-busy-submitter="1"]');
+        if (!hidden) {
+          hidden = document.createElement("input");
+          hidden.type = "hidden";
+          hidden.setAttribute("data-busy-submitter", "1");
+          form.appendChild(hidden);
+        }
+        hidden.name = submitter.name;
+        hidden.value = submitter.value || "";
+      }
+      form.querySelectorAll('button[type="submit"], input[type="submit"]').forEach((b) => {
+        b.disabled = true;
+      });
+      const banner = form.querySelector(".ai-busy-banner");
+      const label = form.querySelector(".ai-busy-label");
+      const baseText = form.getAttribute("data-busy-text") || "AI právě zpracovává váš požadavek";
+      if (banner) banner.style.display = "flex";
+      let sec = 0;
+      if (label) label.textContent = baseText + "… (" + sec + " s)";
+      window.setInterval(() => {
+        sec += 1;
+        if (label) label.textContent = baseText + "… (" + sec + " s)";
+      }, 1000);
+    });
+  });
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   initDropzone();
   initLlmProviderModelPicker();
   initMailBackendFields();
   initAiChatComposers();
+  initAiBusyForms();
 });

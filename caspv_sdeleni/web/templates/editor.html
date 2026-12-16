@@ -46,17 +46,22 @@
 
     <hr />
     <h3>Řízené AI úpravy (vytvoří návrh do srovnání, nepřepíše váš text)</h3>
-    <form method="post" action="/vydani/{{ issue }}/ai-uprava">
+    <form method="post" action="/vydani/{{ issue }}/ai-uprava" class="ai-busy-form" data-busy-text="AI právě připravuje návrh úprav do srovnání">
       <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
       <div class="form-row">
         <label for="custom_note">Co konkrétně chcete upravit nebo doplnit?</label>
         <input id="custom_note" name="custom_note" class="form-control" placeholder="Např. doplň termín schůze VV 18. 1., zkrať část o dotacích..." />
+        <p style="font-size:0.82rem;color:var(--muted);margin:4px 0 0 0;">Tento box upravuje text Sdělení (vzhled PDF nebo programu umí měnit AI Správce v záložce <a href="/asistent?mode=sysadmin&issue={{ issue }}">AI Asistent</a>).</p>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
         <button type="submit" name="action_key" value="doplnit_podklady" class="btn btn-sm">Upravit dle poznámky / podkladů</button>
-        <button type="submit" name="action_key" value="zkraceni" class="btn btn-sm">Zkraťit (Smart Brevity)</button>
+        <button type="submit" name="action_key" value="zkraceni" class="btn btn-sm">Zkrátit (Smart Brevity)</button>
         <button type="submit" name="action_key" value="spolkovy_ton" class="btn btn-sm">Spolkový tón ČASPV</button>
         <button type="submit" name="action_key" value="kontrola_terminu" class="btn btn-sm">Zkontrolovat termíny a částky</button>
+      </div>
+      <div id="ai-guided-status" class="ai-busy-banner" style="display:none;margin-top:10px;" role="status" aria-live="polite">
+        <span class="ai-spinner" aria-hidden="true"></span>
+        <span class="ai-busy-label">AI právě zpracovává váš pokyn…</span>
       </div>
     </form>
 

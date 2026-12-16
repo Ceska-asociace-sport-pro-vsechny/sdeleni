@@ -68,6 +68,10 @@ def test_publish_includes_compiled_by_in_all_four_footers(isolated_env):
 
     pdf_txt = "\n".join(page.extract_text() or "" for page in PdfReader(manifest["pdf_path"]).pages)
     assert "Jana Redaktorka" in pdf_txt
+    pdf_tpl = (p.app_root / "caspv_sdeleni" / "web" / "templates" / "publish" / "pdf_bulletin.html")
+    if pdf_tpl.exists():
+        tpl_txt = pdf_tpl.read_text(encoding="utf-8")
+        assert ".doc-header-logo-cell" in tpl_txt and "width: 36pt;" in tpl_txt and "height: 36pt;" in tpl_txt
 
     doc = Document(manifest["docx_path"])
     assert doc.core_properties.author == "Jana Redaktorka"

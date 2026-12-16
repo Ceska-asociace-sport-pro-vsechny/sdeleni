@@ -111,13 +111,17 @@
       {% endfor %}
     </div>
 
-    <form method="post" action="/asistent/spravce">
+    <form method="post" action="/asistent/spravce" class="ai-busy-form" data-busy-text="AI Správce navrhuje úpravu kódu a spouští testy v pískovišti">
       <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
       <div class="form-row">
         <label for="sysadmin_prompt">Co má AI Správce v programu upravit nebo doplnit?</label>
         <textarea id="sysadmin_prompt" name="prompt" class="form-control" rows="3" required placeholder="Popište požadovanou změnu aplikace..."></textarea>
       </div>
       <button type="submit" class="btn btn-primary">Navrhnout změnu kódu a otestovat v pískovišti</button>
+      <div class="ai-busy-banner" style="display:none;margin-top:10px;" role="status" aria-live="polite">
+        <span class="ai-spinner" aria-hidden="true"></span>
+        <span class="ai-busy-label">AI Správce pracuje…</span>
+      </div>
     </form>
   </div>
 
