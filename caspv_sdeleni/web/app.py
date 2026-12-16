@@ -78,6 +78,8 @@ from caspv_sdeleni.db import (
     create_job,
     db_session,
     ensure_issue,
+    fail_orphaned_jobs,
+    get_running_job,
     list_assistant_messages,
     list_code_proposals,
     list_issues,
@@ -216,8 +218,8 @@ async def lifespan(_: FastAPI):
     global _SCHEDULER
     p = ensure_runtime_dirs(get_paths())
     seed_config_if_empty(p)
-    with db_session(p.db_path):
-        pass
+    with db_session(p.db_path) as conn:
+        fail_orphaned_jobs(conn)
     try:
         cleanup_expired_podklady(p)
     except Exception:
@@ -255,17 +257,24 @@ templates = Jinja2Templates(directory=str(_PATHS.templates_dir))
 
 def _render(request: Request, name: str, ctx: dict[str, Any], status_code: int = 200) -> HTMLResponse:
     pending_cnt = ctx.get("pending_proposals_count")
+    has_running_ctx = "running_job" in ctx
+    global_running_job = ctx.get("running_job") if has_running_ctx else None
     u = ctx.get("user")
-    if pending_cnt is None and isinstance(u, dict) and u.get("role") == "admin":
+    if isinstance(u, dict):
         try:
             with db_session(get_paths().db_path) as conn:
-                pending_cnt = count_pending_code_proposals(conn)
+                if pending_cnt is None and u.get("role") == "admin":
+                    pending_cnt = count_pending_code_proposals(conn)
+                if not has_running_ctx:
+                    global_running_job = get_running_job(conn)
         except Exception:
-            pending_cnt = 0
+            if pending_cnt is None:
+                pending_cnt = 0
     base_ctx = {
         "request": request,
         "app_version": __version__,
         "pending_proposals_count": int(pending_cnt or 0),
+        "global_running_job": global_running_job,
         "flash_ok": request.query_params.get("ok"),
         "flash_err": request.query_params.get("err"),
         "current_issue": ctx.get("issue") or _current_issue_code(),
@@ -357,7 +366,7 @@ def api_llm_models(
     """Vrátí aktuální (nebo živě stažený) seznam modelů pro vybraného AI poskytovatele."""
     p = get_paths()
     if is_initialized(p):
-        user = require_user(request)
+        user = require_user(request, roles=("admin",))
         verify_csrf(request, user, csrf_token)
     clean_prov = provider.strip().lower()
     if clean_prov not in LLM_PROVIDER_CATALOG:
@@ -648,7 +657,9 @@ def dashboard_page(request: Request):
         all_issues = list_issues(conn)
         ai_sum = summarize_issue_llm_usage(conn, cur_issue)
         unknown_blk = check_global_unknown_delivery(conn)
+        running_job = get_running_job(conn)
         audits = [dict(r) for r in conn.execute("SELECT * FROM audit_log ORDER BY id DESC LIMIT 12").fetchall()]
+    active_job_id = request.query_params.get("job_id") or (running_job["job_id"] if running_job else None)
     return _render(
         request,
         "dashboard.html",
@@ -663,7 +674,8 @@ def dashboard_page(request: Request):
             "ai_summary": ai_sum,
             "unknown_block": unknown_blk,
             "audits": audits,
-            "active_job_id": request.query_params.get("job_id"),
+            "running_job": running_job,
+            "active_job_id": active_job_id,
         },
     )
 
@@ -688,12 +700,26 @@ def _bg_generate_issue(job_id: str, issue: str, actor: str) -> None:
         with db_session(p.db_path) as conn:
             update_job(conn, job_id, "RUNNING", 15, "Sbírám lokální podklady a e-maily…")
             harvest_local_podklady(conn, issue, p)
-            update_job(conn, job_id, "RUNNING", 38, "Stahuji a ověřuji sledované weby…")
+            local_cnt = conn.execute(
+                "SELECT COUNT(*) FROM sources WHERE issue = ? AND kind = 'podklad'",
+                (issue,),
+            ).fetchone()[0]
+            update_job(conn, job_id, "RUNNING", 38, f"Načteno {local_cnt} lokálních podkladů. Stahuji a ověřuji sledované weby…")
             harvest_web_sources(conn, issue, paths=p)
+            web_cnt = conn.execute(
+                "SELECT COUNT(*) FROM sources WHERE issue = ? AND kind != 'podklad'",
+                (issue,),
+            ).fetchone()[0]
 
             secrets = load_secrets(p)
             if secrets.get("llm_api_key") or cfg.llm.provider == "ollama":
-                update_job(conn, job_id, "RUNNING", 62, "Generuji návrh Sdělení a ověřuji fakta (CoVe)…")
+                update_job(
+                    conn,
+                    job_id,
+                    "RUNNING",
+                    62,
+                    f"Načteno {local_cnt} podkladů a {web_cnt} webů. Generuji návrh Sdělení a ověřuji fakta (může trvat 2–4 minuty)…",
+                )
                 src_rows = [dict(r) for r in conn.execute("SELECT * FROM sources WHERE issue = ? ORDER BY id", (issue,)).fetchall()]
                 llm = LLMClient(cfg, paths=p)
                 auth_out = llm.generate_draft_and_cove(conn, issue, src_rows, _sample_markdown())
@@ -738,6 +764,9 @@ def trigger_generate_issue(request: Request, issue: str, background_tasks: Backg
     verify_csrf(request, user, csrf_token)
     p = get_paths()
     with db_session(p.db_path) as conn:
+        running = get_running_job(conn)
+        if running:
+            return _redirect(f"/?job_id={running['job_id']}", ok="Generování už běží – sledujte průběh nahoře.")
         ensure_issue(conn, issue, initial_markdown=_sample_markdown())
         job_id = create_job(conn, issue, "GENERATE", "Spuštěno v pozadí…")
     background_tasks.add_task(_bg_generate_issue, job_id, issue, user["username"])
@@ -750,9 +779,12 @@ async def job_events_sse(request: Request, job_id: str):
     p = get_paths()
 
     async def _stream():
-        for _ in range(180):
+        for _ in range(750):
             with db_session(p.db_path) as conn:
-                row = conn.execute("SELECT job_id, status, progress_pct, message FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
+                row = conn.execute(
+                    "SELECT job_id, issue, status, progress_pct, message, created_at_utc FROM jobs WHERE job_id = ?",
+                    (job_id,),
+                ).fetchone()
             if not row:
                 yield f"data: {json.dumps({'status': 'FAILED', 'message': 'Úloha nenalezena'})}\n\n"
                 break
@@ -1369,19 +1401,32 @@ def settings_page(request: Request):
     p = get_paths()
     cfg = load_config(p)
     src_cfg = load_web_sources(p)
-    src_yaml = (p.config_dir / "zdroje_webu.yaml").read_text(encoding="utf-8") if (p.config_dir / "zdroje_webu.yaml").exists() else ""
-    try:
-        secs = load_secrets(p)
-    except Exception:
-        secs = {}
-    llm_key_val = (secs.get("llm_api_key") or "").strip()
-    llm_key_hint = (
-        f"{llm_key_val[:4]}… ({len(llm_key_val)} znaků)"
-        if len(llm_key_val) >= 8
-        else (f"({len(llm_key_val)} znaků)" if llm_key_val else "")
-    )
+    is_admin = auth_res.get("role") == "admin"
+    src_yaml = ""
+    llm_key_configured = False
+    llm_key_hint = ""
+    smtp_password_configured = False
+    imap_password_configured = False
     users_list: list[dict[str, Any]] = []
-    if auth_res.get("role") == "admin":
+    llm_catalog_json = "{}"
+    mail_presets_json = "{}"
+    if is_admin:
+        src_yaml = (p.config_dir / "zdroje_webu.yaml").read_text(encoding="utf-8") if (p.config_dir / "zdroje_webu.yaml").exists() else ""
+        try:
+            secs = load_secrets(p)
+        except Exception:
+            secs = {}
+        llm_key_val = (secs.get("llm_api_key") or "").strip()
+        llm_key_configured = bool(llm_key_val)
+        llm_key_hint = (
+            f"{llm_key_val[:4]}… ({len(llm_key_val)} znaků)"
+            if len(llm_key_val) >= 8
+            else (f"({len(llm_key_val)} znaků)" if llm_key_val else "")
+        )
+        smtp_password_configured = bool((secs.get("smtp_password") or "").strip())
+        imap_password_configured = bool((secs.get("imap_password") or "").strip())
+        llm_catalog_json = json.dumps(LLM_PROVIDER_CATALOG, ensure_ascii=False)
+        mail_presets_json = json.dumps(MAIL_PROVIDER_PRESETS, ensure_ascii=False)
         with db_session(p.db_path) as conn:
             users_list = list_users(conn)
     return _render(
@@ -1394,12 +1439,12 @@ def settings_page(request: Request):
             "sources_yaml": src_yaml,
             "sources_count": len(src_cfg.sources),
             "users_list": users_list,
-            "llm_key_configured": bool(llm_key_val),
+            "llm_key_configured": llm_key_configured,
             "llm_key_hint": llm_key_hint,
-            "smtp_password_configured": bool((secs.get("smtp_password") or "").strip()),
-            "imap_password_configured": bool((secs.get("imap_password") or "").strip()),
-            "llm_catalog_json": json.dumps(LLM_PROVIDER_CATALOG, ensure_ascii=False),
-            "mail_presets_json": json.dumps(MAIL_PROVIDER_PRESETS, ensure_ascii=False),
+            "smtp_password_configured": smtp_password_configured,
+            "imap_password_configured": imap_password_configured,
+            "llm_catalog_json": llm_catalog_json,
+            "mail_presets_json": mail_presets_json,
         },
     )
 
@@ -1522,13 +1567,13 @@ def settings_save(
     greeting: str = Form(...),
     signature_name: str = Form(...),
     signature_role: str = Form(...),
-    chairman_email: str = Form(...),
-    from_address: str = Form(...),
-    llm_provider: str = Form(...),
-    llm_model: str = Form(...),
-    monthly_budget_usd: int = Form(15),
+    chairman_email: str = Form(""),
+    from_address: str = Form(""),
+    llm_provider: str = Form(""),
+    llm_model: str = Form(""),
+    monthly_budget_usd: int | None = Form(None),
     llm_api_key: str = Form(""),
-    mail_backend: str = Form(...),
+    mail_backend: str = Form(""),
     smtp_host: str = Form(""),
     smtp_port: int = Form(587),
     smtp_user: str = Form(""),
@@ -1541,18 +1586,25 @@ def settings_save(
     verify_csrf(request, user, csrf_token)
     p = get_paths()
     cfg = load_config(p)
-    old_phase1 = cfg.editorial.chairman_email
     cfg.editorial.greeting = greeting.strip()
     cfg.editorial.signature_name = signature_name.strip()
     cfg.editorial.signature_role = signature_role.strip()
-    cfg.editorial.chairman_email = chairman_email.strip().lower()
-    cfg.editorial.from_address = resolve_effective_from_address(from_address, smtp_user)
-    cfg.llm.provider = llm_provider.strip().lower()
+
+    if user.get("role") != "admin":
+        save_config(cfg, p)
+        return _redirect("/nastaveni", ok="Redakční podpis a pozdrav uloženy.")
+
+    old_phase1 = cfg.editorial.chairman_email
+    if chairman_email.strip():
+        cfg.editorial.chairman_email = chairman_email.strip().lower()
+    cfg.editorial.from_address = resolve_effective_from_address(from_address or cfg.editorial.from_address, smtp_user or cfg.mail.smtp_user)
+    cfg.llm.provider = (llm_provider or cfg.llm.provider).strip().lower()
     if cfg.llm.provider not in LLM_PROVIDER_CATALOG:
         cfg.llm.provider = "gemini"
     cfg.llm.model = llm_model.strip() or LLM_PROVIDER_CATALOG[cfg.llm.provider][0]["id"]
-    cfg.llm.monthly_budget_usd = int(monthly_budget_usd)
-    clean_backend = mail_backend.strip().lower()
+    if monthly_budget_usd is not None:
+        cfg.llm.monthly_budget_usd = int(monthly_budget_usd)
+    clean_backend = (mail_backend or cfg.mail.backend).strip().lower()
     if clean_backend not in ("smtp_imap", "google", "microsoft", "local_only"):
         clean_backend = "smtp_imap"
     cfg.mail.backend = clean_backend
@@ -1599,7 +1651,7 @@ def settings_sources_save(
     sources_yaml: str = Form(...),
     next_url: str = Form("/nastaveni"),
 ):
-    user = require_user(request, roles=("admin", "editor"))
+    user = require_user(request, roles=("admin",))
     verify_csrf(request, user, csrf_token)
     p = get_paths()
     target = next_url if next_url in ("/nastaveni", "/zdroje") else "/nastaveni"
@@ -1621,9 +1673,13 @@ def backup_download(request: Request):
 
 @app.get("/navod/pdf")
 def manual_pdf_download(request: Request, inline: int = 0):
-    require_user(request)
+    user = require_user(request)
     base_url = str(request.base_url).rstrip("/")
-    pdf_bytes = generate_manual_pdf_bytes(paths=get_paths(), base_url=base_url)
+    pdf_bytes = generate_manual_pdf_bytes(
+        paths=get_paths(),
+        base_url=base_url,
+        include_admin_details=(user.get("role") == "admin"),
+    )
     disp = "inline" if inline else "attachment"
     return Response(
         content=pdf_bytes,
@@ -1640,6 +1696,8 @@ def doctor_page(request: Request):
     auth_res = _auth_or_redirect(request)
     if isinstance(auth_res, RedirectResponse):
         return auth_res
+    if auth_res.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Diagnostika je dostupná pouze správci systému.")
     rep = run_doctor(get_paths())
     return _render(request, "doctor.html", {"user": auth_res, "active_nav": "doctor", "report": rep})
 
@@ -1650,7 +1708,7 @@ def doctor_test_llm(
     csrf_token: str = Form(...),
     next_url: str = Form("/doctor"),
 ):
-    user = require_user(request)
+    user = require_user(request, roles=("admin",))
     verify_csrf(request, user, csrf_token)
     target = next_url if next_url in ("/doctor", "/nastaveni") else "/doctor"
     res = LLMClient(paths=get_paths()).test_connection()
@@ -1661,7 +1719,7 @@ def doctor_test_llm(
 
 @app.post("/doctor/test-mail")
 def doctor_test_mail(request: Request, csrf_token: str = Form(...)):
-    user = require_user(request)
+    user = require_user(request, roles=("admin",))
     verify_csrf(request, user, csrf_token)
     res = build_mail_adapter(paths=get_paths()).test_connection()
     if res.get("ok"):

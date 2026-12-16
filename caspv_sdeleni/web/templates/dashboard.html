@@ -1,8 +1,14 @@
 {% extends "base.html" %}
 {% block content %}
 <div id="job-progress-box" class="progress-box" style="{% if not active_job_id %}display:none;{% endif %}">
-  <strong>Běží úloha na pozadí:</strong> <span id="job-progress-msg">Spouštím…</span>
-  <div class="progress-bar-outer"><div id="job-progress-bar" class="progress-bar-inner" style="width:10%;"></div></div>
+  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+    <span class="ai-spinner" aria-hidden="true"></span>
+    <strong>Běží úloha na pozadí:</strong>
+    <span id="job-progress-msg">{{ running_job.message if running_job else 'Spouštím…' }}</span>
+    <span id="job-progress-elapsed" style="color:var(--muted);font-size:0.86rem;"></span>
+    <span id="job-progress-done-link" style="margin-left:auto;"></span>
+  </div>
+  <div class="progress-bar-outer"><div id="job-progress-bar" class="progress-bar-inner" style="width:{{ running_job.progress_pct if running_job else 10 }}%;"></div></div>
 </div>
 {% if active_job_id %}
 <script>document.addEventListener("DOMContentLoaded", () => attachJobStream("{{ active_job_id }}"));</script>
@@ -40,7 +46,9 @@
     <h3>Rychlé akce</h3>
     <form method="post" action="/vydani/{{ current_issue }}/vygenerovat" style="margin-bottom:8px;">
       <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
-      <button type="submit" class="btn btn-primary" style="width:100%;">Posbírat zdroje a vygenerovat návrh (AI)</button>
+      <button type="submit" class="btn btn-primary" style="width:100%;" {% if running_job %}disabled{% endif %}>
+        {{ 'Probíhá generování návrhu (AI)…' if running_job else 'Posbírat zdroje a vygenerovat návrh (AI)' }}
+      </button>
     </form>
     <div style="display:flex;gap:8px;">
       <a href="/vydani/{{ current_issue }}" class="btn" style="flex:1;">Otevřít editor</a>

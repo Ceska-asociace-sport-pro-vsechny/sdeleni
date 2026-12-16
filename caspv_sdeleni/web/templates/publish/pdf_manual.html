@@ -225,15 +225,19 @@
       <tr><th scope="row">Datum vygenerování</th><td>{{ generated_at }}</td></tr>
       <tr><th scope="row">Organizace</th><td>{{ org.name }}</td></tr>
       <tr><th scope="row">Adresa studia</th><td>{{ base_url or "— (nevyplněna z HTTP požadavku)" }}</td></tr>
+      {% if include_admin_details %}
       <tr><th scope="row">Aktivní AI poskytovatel a model</th><td><code>{{ cfg.llm.provider }}</code> / <code>{{ cfg.llm.model }}</code></td></tr>
       <tr><th scope="row">Měsíční limit AI</th><td>{{ cfg.llm.monthly_budget_usd }} USD</td></tr>
       <tr><th scope="row">Režim pošty</th><td><code>{{ cfg.mail.backend }}</code></td></tr>
       <tr><th scope="row">Odesílací adresa (From)</th><td>{{ cfg.editorial.from_address or "—" }}</td></tr>
       <tr><th scope="row">Příjemce 1. vlny kontroly</th><td>{{ cfg.editorial.chairman_email or "—" }}</td></tr>
+      {% endif %}
       <tr><th scope="row">Pozdrav a podpis</th><td>{{ cfg.editorial.greeting }} — {{ cfg.editorial.signature_name }}{% if cfg.editorial.signature_role %} ({{ cfg.editorial.signature_role }}){% endif %}</td></tr>
       <tr><th scope="row">Sledované webové zdroje</th><td>{{ sources_count }}</td></tr>
       <tr><th scope="row">Automatické mazání podkladů</th><td>{{ podklady_retention_days }} dní</td></tr>
+      {% if include_admin_details %}
       <tr><th scope="row">Aktivní uživatelé</th><td>{{ admins_count }} správců, {{ editors_count }} redaktorů</td></tr>
+      {% endif %}
       <tr><th scope="row">Aktivní redakční pravidla</th><td>{{ rule_files_label }}</td></tr>
     </tbody>
   </table>
@@ -253,8 +257,10 @@
       <tr><td><code>/vydani/RRRR_MM</code></td><td><strong>Editor a náhled:</strong> úprava Markdown textu, živé náhledy PDF/Web/E-mail, revize a chat <em>AI Redaktor</em> s předáváním <em>AI Správci</em>.</td></tr>
       <tr><td><code>/asistent</code></td><td><strong>AI Asistent:</strong> celostránkový chat s AI Redaktorem a schvalování změn kódu navržených AI Správcem (s rollbackem).</td></tr>
       <tr><td><code>/adresy</code></td><td><strong>Adresář:</strong> správa příjemců 1. vlny, VV/sekretariátu i ostré rozesílky a export/import CSV.</td></tr>
-      <tr><td><code>/nastaveni</code></td><td><strong>Nastavení:</strong> pozdrav, podpis, AI klíč a model, pošta, uživatelé, záloha <code>.tar.gz</code> a stažení tohoto aktuálního PDF návodu.</td></tr>
-      <tr><td><code>/doctor</code></td><td><strong>Diagnostika:</strong> kontrola integrity databáze, fontů, WeasyPrintu, AI spojení a pošty.</td></tr>
+      <tr><td><code>/nastaveni</code></td><td><strong>Nastavení:</strong> redakční pozdrav, podpis, změna hesla a stažení PDF návodu (správce navíc řídí AI model, poštu, uživatele a zálohu <code>.tar.gz</code>).</td></tr>
+      {% if include_admin_details %}
+      <tr><td><code>/doctor</code></td><td><strong>Diagnostika (jen správce):</strong> kontrola integrity databáze, fontů, WeasyPrintu, AI spojení a pošty.</td></tr>
+      {% endif %}
     </tbody>
   </table>
 

@@ -797,7 +797,11 @@ def _markdown_doc_to_html(md_text: str) -> str:
     return "\n".join(out)
 
 
-def generate_manual_pdf_bytes(paths: RuntimePaths | None = None, base_url: str = "") -> bytes:
+def generate_manual_pdf_bytes(
+    paths: RuntimePaths | None = None,
+    base_url: str = "",
+    include_admin_details: bool = True,
+) -> bytes:
     """Vygeneruje živě v paměti vždy aktuální PDF návod podle běžící verze a aktuálního nastavení."""
     p = ensure_runtime_dirs(paths or get_paths())
     cfg = load_config(p)
@@ -863,6 +867,7 @@ def generate_manual_pdf_bytes(paths: RuntimePaths | None = None, base_url: str =
         admins_count=admins_count,
         editors_count=editors_count,
         rule_files_label=rule_files_label,
+        include_admin_details=include_admin_details,
         manual_body_html=manual_body_html,
     )
     fetcher = _safe_local_url_fetcher_factory([p.assets_dir])

@@ -2,20 +2,25 @@
 {% block content %}
 <div class="grid-2">
   <div class="card">
-    <h1>Nastavení Sdělení a AI</h1>
+    <h1>{{ 'Nastavení Sdělení a AI' if user.role == 'admin' else 'Redakční nastavení' }}</h1>
     <form method="post" action="/nastaveni">
       <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
-      <h3>Podpis, pozdrav a kontakty</h3>
+      <h3>Podpis a pozdrav</h3>
       <div class="grid-2">
         <div class="form-row"><label>Pozdrav</label><input name="greeting" class="form-control" value="{{ cfg.editorial.greeting }}" required /></div>
         <div class="form-row"><label>Podpis – Jméno</label><input name="signature_name" class="form-control" value="{{ cfg.editorial.signature_name }}" required /></div>
       </div>
+      <div class="form-row"><label>Podpis – Funkce</label><input name="signature_role" class="form-control" value="{{ cfg.editorial.signature_role }}" required /></div>
+      {% if user.role == 'admin' %}
       <div class="grid-2">
-        <div class="form-row"><label>Podpis – Funkce</label><input name="signature_role" class="form-control" value="{{ cfg.editorial.signature_role }}" required /></div>
         <div class="form-row"><label>Příjemce 1. vlny (první kontrola návrhu)</label><input type="email" name="chairman_email" class="form-control" value="{{ cfg.editorial.chairman_email }}" required /></div>
+        <div class="form-row"><label>Odesílací adresa (From)</label><input type="email" name="from_address" class="form-control" value="{{ cfg.editorial.from_address }}" required /></div>
       </div>
-      <div class="form-row"><label>Odesílací adresa (From)</label><input type="email" name="from_address" class="form-control" value="{{ cfg.editorial.from_address }}" required /></div>
+      {% else %}
+      <p style="font-size:0.86rem;color:var(--muted);">Technické nastavení AI poskytovatele, pošty, záloh a správy uživatelů je přístupné pouze správci systému.</p>
+      {% endif %}
 
+      {% if user.role == 'admin' %}
       <h3>AI poskytovatel a rozpočet</h3>
       <script id="llm-catalog-json" type="application/json">{{ llm_catalog_json|safe }}</script>
       <div class="grid-3">
@@ -84,14 +89,17 @@
           <div class="form-row"><label>IMAP Heslo (prázdné = stejné / beze změny)</label><input type="password" name="imap_password" class="form-control" autocomplete="new-password" spellcheck="false" data-lpignore="true" data-1p-ignore="true" /></div>
         </div>
       </div>
+      {% endif %}
       <button type="submit" class="btn btn-primary">Uložit nastavení</button>
     </form>
+    {% if user.role == 'admin' %}
     <form method="post" action="/doctor/test-llm" style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
       <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
       <input type="hidden" name="next_url" value="/nastaveni" />
       <button type="submit" class="btn btn-sm" {% if not llm_key_configured %}disabled{% endif %}>Otestovat uložený AI klíč</button>
       <span style="font-size:0.84rem;color:var(--muted);">Z bezpečnostních důvodů se uložený klíč zpět do prohlížeče nikdy nevypisuje.</span>
     </form>
+    {% endif %}
   </div>
 
   <div class="card">
@@ -102,10 +110,12 @@
       <a href="/navod/pdf?inline=1" target="_blank" rel="noopener" class="btn">Otevřít v prohlížeči</a>
     </div>
 
+    {% if user.role == 'admin' %}
     <hr />
     <h2>Záloha a přenos na jiný server</h2>
     <p>Stáhne jeden archiv <code>.tar.gz</code> obsahující veškerou konfiguraci, zašifrované klíče, databázi vydání i nahrané podklady.</p>
     <a href="/zaloha/stahnout" class="btn btn-accent">Stáhnout přenosnou zálohu (.tar.gz)</a>
+    {% endif %}
 
     <hr />
     <h2>Změna mého hesla</h2>
@@ -180,6 +190,7 @@
     <h2>Sledované webové zdroje ({{ sources_count }})</h2>
     <p>Přehledný seznam webů s možností přidat nebo odebrat zdroje jedním kliknutím najdete na samostatné stránce.</p>
     <a href="/zdroje" class="btn btn-primary" style="margin-bottom:10px;">Spravovat sledované zdroje přehledně →</a>
+    {% if user.role == 'admin' %}
     <details>
       <summary style="cursor:pointer;font-size:0.92rem;color:var(--muted);">Pokročilá úprava YAML souboru (<code>config/zdroje_webu.yaml</code>)</summary>
       <form method="post" action="/nastaveni/zdroje" style="margin-top:10px;">
@@ -189,6 +200,7 @@
         <button type="submit" class="btn" style="margin-top:8px;">Uložit seznam webů</button>
       </form>
     </details>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

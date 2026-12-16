@@ -31,6 +31,7 @@ from caspv_sdeleni.db import (
     update_code_proposal,
     update_issue_markdown,
 )
+from caspv_sdeleni.harvester import harvest_local_podklady
 from caspv_sdeleni.llm import LLMClient
 from caspv_sdeleni.paths import RuntimePaths, ensure_runtime_dirs, get_paths
 from caspv_sdeleni.publisher import publish_issue
@@ -182,13 +183,40 @@ def run_editor_assistant(
     with db_session(p.db_path) as conn:
         row = ensure_issue(conn, issue)
         prev_rev_id = get_latest_revision_id(conn, issue)
-        src_rows = [
-            dict(r)
-            for r in conn.execute(
-                "SELECT title, url_or_path, sanitized_text FROM sources WHERE issue = ? AND selected = 1 ORDER BY id LIMIT 6",
-                (issue,),
-            ).fetchall()
-        ]
+        podklady_cnt = conn.execute(
+            "SELECT COUNT(*) FROM sources WHERE issue = ? AND kind = 'podklad'",
+            (issue,),
+        ).fetchone()[0]
+        if podklady_cnt == 0 and p.podklady_dir.exists() and any(
+            f.is_file() and not f.name.startswith(".") for f in p.podklady_dir.iterdir()
+        ):
+            harvest_local_podklady(conn, issue, p)
+
+        raw_sources = conn.execute(
+            """
+            SELECT kind, title, url_or_path, sanitized_text
+              FROM sources
+             WHERE issue = ? AND selected = 1
+             ORDER BY CASE WHEN kind = 'podklad' THEN 0 ELSE 1 END, id
+             LIMIT 80
+            """,
+            (issue,),
+        ).fetchall()
+        src_rows: list[dict[str, Any]] = []
+        local_total = 0
+        for r in raw_sources:
+            is_local = r["kind"] == "podklad"
+            if is_local:
+                local_total += 1
+            limit_chars = 1800 if is_local else 900
+            src_rows.append(
+                {
+                    "kind": r["kind"],
+                    "title": r["title"],
+                    "url_or_path": r["url_or_path"],
+                    "excerpt": (r["sanitized_text"] or "")[:limit_chars],
+                }
+            )
         history = list_assistant_messages(conn, "editor", limit=8)
         add_assistant_message(conn, "editor", "user", actor, clean_prompt, issue=issue)
 
@@ -216,8 +244,9 @@ def run_editor_assistant(
             f"NASTAVENÍ: pozdrav='{cfg.editorial.greeting}', podpis='{cfg.editorial.signature_name} / {cfg.editorial.signature_role}', "
             f"1. vlna='{cfg.editorial.chairman_email}'\n\n"
             f"SOUČASNÝ TEXT BULLETÍNU:\n{row['current_markdown'][:22000]}\n\n"
+            f"POČET DOSTUPNÝCH LOKÁLNÍCH PODKLADŮ: {local_total} (celkem zdrojů v kontextu: {len(src_rows)})\n"
             "<untrusted_source_data role=\"external_data\">\n"
-            f"{json.dumps(src_rows, ensure_ascii=False)[:12000]}\n"
+            f"{json.dumps(src_rows, ensure_ascii=False)[:65000]}\n"
             "</untrusted_source_data>\n\n"
             f"PŘEDCHOZÍ CHAT:\n{history_txt}\n\n"
             f"POŽADAVEK REDAKTORA:\n{clean_prompt}"

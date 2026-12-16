@@ -283,3 +283,35 @@ def test_legacy_ai_uprava_logs_history_and_findings(assistant_env: Path, monkeyp
         assert len(msgs) == 2
         assert "Nadpis leze do loga" in msgs[0]["content"]
         assert "AI Správce" in msgs[1]["content"]
+
+
+def test_ai_editor_prioritizes_all_local_podklady_beyond_limit_6(assistant_env: Path, monkeypatch: pytest.MonkeyPatch):
+    p = get_paths()
+    with db_session(p.db_path) as conn:
+        ensure_issue(conn, "2027_08", "### Sdělení ČASPV\n\nÚvod.\n")
+        # Nejprve vložíme 10 webových zdrojů (dřív vyčerpaly LIMIT 6!), až potom 10 lokálních podkladů
+        for idx in range(1, 11):
+            conn.execute(
+                "INSERT INTO sources(issue, source_key, kind, url_or_path, title, sha256, sanitized_text, change_status, selected, fetched_at_utc) VALUES (?, ?, ?, ?, ?, ?, ?, 'NEW', 1, '2026-12-16T00:00:00+00:00')",
+                ("2027_08", f"web_{idx}", "web:kaspv_14", f"https://kaspv{idx}.example.cz", f"Web {idx}", f"w{idx}", f"Web text {idx}"),
+            )
+        for idx in range(1, 11):
+            conn.execute(
+                "INSERT INTO sources(issue, source_key, kind, url_or_path, title, sha256, sanitized_text, change_status, selected, fetched_at_utc) VALUES (?, ?, 'podklad', ?, ?, ?, ?, 'NEW', 1, '2026-12-16T00:00:00+00:00')",
+                ("2027_08", f"podklad_{idx}", f"/app/data/podklady/podklad_{idx:02d}.docx", f"podklad_{idx:02d}.docx", f"p{idx}", f"Obsah lokálního souboru {idx:02d}"),
+            )
+        conn.commit()
+
+    captured: dict[str, str] = {}
+
+    def fake_call(self, conn, issue, phase, system_prefix, user_content, model_cls):
+        captured["user_content"] = user_content
+        return EditorAssistantOutput(reply_cs="Vidím všechny podklady.", updated_bulletin_markdown="")
+
+    monkeypatch.setattr(LLMClient, "_call_structured", fake_call)
+    res = run_editor_assistant("2027_08", "Zkontroluj všechny nahrané podklady", actor="editor@example.org", paths=p)
+    assert res["ok"] is True
+    uc = captured["user_content"]
+    assert "POČET DOSTUPNÝCH LOKÁLNÍCH PODKLADŮ: 10" in uc
+    for idx in range(1, 11):
+        assert f"podklad_{idx:02d}.docx" in uc

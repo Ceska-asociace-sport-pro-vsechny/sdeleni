@@ -7,7 +7,7 @@ import json
 import sqlite3
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -515,6 +515,53 @@ def update_job(
         ),
     )
     conn.commit()
+
+
+def get_running_job(
+    conn: sqlite3.Connection,
+    issue: str | None = None,
+    max_age_minutes: int = 15,
+) -> dict[str, Any] | None:
+    """Vrátí nejnovější běžící úlohu na pozadí (pokud není starší než max_age_minutes)."""
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=max_age_minutes)
+    if issue:
+        rows = conn.execute(
+            "SELECT * FROM jobs WHERE status IN ('RUNNING', 'QUEUED') AND issue = ? ORDER BY created_at_utc DESC LIMIT 5",
+            (issue,),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            "SELECT * FROM jobs WHERE status IN ('RUNNING', 'QUEUED') ORDER BY created_at_utc DESC LIMIT 5"
+        ).fetchall()
+    for r in rows:
+        d = dict(r)
+        raw_ts = (d.get("updated_at_utc") or d.get("created_at_utc") or "").strip()
+        try:
+            ts_dt = datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
+            if ts_dt.tzinfo is None:
+                ts_dt = ts_dt.replace(tzinfo=timezone.utc)
+            if ts_dt >= cutoff:
+                return d
+        except Exception:
+            return d
+    return None
+
+
+def fail_orphaned_jobs(conn: sqlite3.Connection) -> int:
+    """Při startu serveru uzavře případné nedokončené úlohy přerušené předchozím restartem."""
+    cur = conn.execute(
+        """
+        UPDATE jobs
+           SET status = 'FAILED',
+               progress_pct = 100,
+               message = 'Přerušeno restartem serveru',
+               updated_at_utc = ?
+         WHERE status IN ('RUNNING', 'QUEUED')
+        """,
+        (now_utc_iso(),),
+    )
+    conn.commit()
+    return int(cur.rowcount or 0)
 
 
 def list_issues(conn: sqlite3.Connection) -> list[dict[str, Any]]:

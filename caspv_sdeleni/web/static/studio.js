@@ -42,19 +42,62 @@ function attachJobStream(jobId) {
   box.style.display = "block";
   const bar = document.getElementById("job-progress-bar");
   const msg = document.getElementById("job-progress-msg");
+  const elapsedEl = document.getElementById("job-progress-elapsed");
+  const doneEl = document.getElementById("job-progress-done-link");
+
+  let startedMs = Date.now();
+  let startSynced = false;
+  let finished = false;
+  if (elapsedEl) elapsedEl.textContent = "(0 s)";
+  const tickTimer = window.setInterval(() => {
+    if (finished || !elapsedEl) return;
+    const sec = Math.max(0, Math.floor((Date.now() - startedMs) / 1000));
+    elapsedEl.textContent = "(" + sec + " s)";
+  }, 1000);
+
   const es = new EventSource("/jobs/" + encodeURIComponent(jobId) + "/events");
   es.onmessage = (ev) => {
     try {
       const data = JSON.parse(ev.data);
+      if (!startSynced && data.created_at_utc) {
+        const parsedMs = Date.parse(data.created_at_utc);
+        if (!Number.isNaN(parsedMs)) {
+          startedMs = parsedMs;
+          startSynced = true;
+        }
+      }
       if (bar) bar.style.width = (data.progress_pct || 0) + "%";
       if (msg) msg.textContent = data.message || data.status;
       if (data.status === "COMPLETED" || data.status === "FAILED") {
+        finished = true;
+        window.clearInterval(tickTimer);
         es.close();
-        setTimeout(() => window.location.reload(), 700);
+        if (data.status === "COMPLETED" && doneEl && data.issue) {
+          doneEl.innerHTML = "";
+          const link = document.createElement("a");
+          link.href = "/vydani/" + encodeURIComponent(data.issue);
+          link.className = "btn btn-sm btn-primary";
+          link.textContent = "Otevřít vygenerovaný Editor →";
+          doneEl.appendChild(link);
+        }
+        setTimeout(() => {
+          if (data.status === "COMPLETED" && data.issue) {
+            window.location.href = "/vydani/" + encodeURIComponent(data.issue);
+          } else {
+            window.location.reload();
+          }
+        }, 1200);
       }
     } catch (e) {}
   };
-  es.onerror = () => es.close();
+  es.onerror = () => {
+    finished = true;
+    window.clearInterval(tickTimer);
+    es.close();
+    if (msg) {
+      msg.textContent = (msg.textContent || "Průběh se aktualizuje") + " – obnovte stránku (F5) pro aktuální stav.";
+    }
+  };
 }
 
 function initDropzone() {

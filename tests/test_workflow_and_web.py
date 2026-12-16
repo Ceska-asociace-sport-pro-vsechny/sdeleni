@@ -88,7 +88,7 @@ def test_web_studio_end_to_end(isolated_env):
     tok = get_or_create_setup_token(p)
     assert tok
 
-    assert __version__ == "3.2"
+    assert __version__ == "3.3"
 
     with TestClient(app) as client:
         # 1. Unauthenticated /healthz
@@ -931,3 +931,136 @@ def test_live_pdf_manual_download_and_dynamic_updates(isolated_env):
         assert "gemini-4-neon" in txt2
         assert "predseda@example.org" in txt2
         assert "AQ.SECRETMANUALKEY12345" not in txt2
+
+
+def test_editor_rbac_settings_doctor_manual_and_running_job_lock(isolated_env):
+    import io
+    from pypdf import PdfReader
+    from caspv_sdeleni.auth import activate_invited_user, create_auth_token
+    from caspv_sdeleni.config import load_config, load_secrets
+    from caspv_sdeleni.db import create_job
+
+    p = get_paths()
+    with TestClient(app) as client:
+        client.post(
+            "/setup",
+            data={
+                "display_name": "Hlavní Správce",
+                "admin_email": "admin@example.org",
+                "password": "sokol-beh-hora-louka-42",
+                "llm_provider": "gemini",
+                "llm_model": "gemini-4-hydrogen",
+                "llm_api_key": "AQ.ADMINSUPERKEY1234",
+                "mail_backend": "smtp_imap",
+                "smtp_host": "smtp.admin.cz",
+                "smtp_port": "587",
+                "smtp_user": "info@admin.cz",
+                "from_address": "info@admin.cz",
+                "chairman_email": "admin@example.org",
+                "greeting": "Pohyb je život!",
+                "signature_name": "Václav Šercl",
+                "signature_role": "předseda ČASPV",
+            },
+            follow_redirects=False,
+        )
+        # Pozveme redaktora a aktivujeme jeho účet
+        inv_tok = create_auth_token("invite", "redaktor@example.org", "Redaktor Test", "editor", "admin@example.org", paths=p)
+        activate_invited_user("redaktor@example.org", "Redaktor Test", "silne-heslo-redaktor-99", role="editor", paths=p)
+        assert inv_tok
+
+        # Odhlásit správce a přihlásit se jako Redaktor
+        csrf_adm = _extract_csrf(client.get("/nastaveni").text)
+        client.post("/logout", data={"csrf_token": csrf_adm})
+        r_ed = client.post("/login", data={"email": "redaktor@example.org", "password": "silne-heslo-redaktor-99"}, follow_redirects=False)
+        assert r_ed.status_code == 303
+
+        # 1. Na /nastaveni nesmí Redaktor vidět AI klíč, SMTP, zálohu ani /doctor
+        nast_ed = client.get("/nastaveni")
+        assert nast_ed.status_code == 200
+        assert "Podpis a pozdrav" in nast_ed.text
+        assert "Změna mého hesla" in nast_ed.text
+        assert 'href="/navod/pdf"' in nast_ed.text
+        assert "AI poskytovatel a rozpočet" not in nast_ed.text
+        assert "LLM API klíč" not in nast_ed.text
+        assert "smtp.admin.cz" not in nast_ed.text
+        assert "/zaloha/stahnout" not in nast_ed.text
+        assert 'href="/doctor"' not in nast_ed.text
+        assert "/nastaveni/zdroje" not in nast_ed.text
+
+        orig_from = load_config(p).editorial.from_address
+        # 2. Podvržené POST /nastaveni nesmí Redaktorovi dovolit změnit AI/SMTP/From/rozpočet
+        csrf_ed = _extract_csrf(nast_ed.text)
+        r_forged = client.post(
+            "/nastaveni",
+            data={
+                "csrf_token": csrf_ed,
+                "greeting": "Ahoj sportovci!",
+                "signature_name": "Jana Redaktorka",
+                "signature_role": "redaktorka ČASPV",
+                "chairman_email": "evil@evil.cz",
+                "from_address": "evil@evil.cz",
+                "llm_provider": "openai",
+                "llm_model": "gpt-hack",
+                "monthly_budget_usd": "999",
+                "llm_api_key": "sk-evil-hack-123456",
+                "mail_backend": "local_only",
+                "smtp_host": "smtp.evil.cz",
+            },
+            follow_redirects=False,
+        )
+        assert r_forged.status_code == 303 and "ok=" in r_forged.headers["location"]
+        cfg_after = load_config(p)
+        assert cfg_after.editorial.greeting == "Ahoj sportovci!"
+        assert cfg_after.editorial.signature_name == "Jana Redaktorka"
+        assert cfg_after.llm.provider == "gemini"
+        assert cfg_after.llm.model == "gemini-4-hydrogen"
+        assert cfg_after.llm.monthly_budget_usd == 15
+        assert cfg_after.mail.smtp_host == "smtp.admin.cz"
+        assert cfg_after.editorial.from_address == orig_from and cfg_after.editorial.from_address != "evil@evil.cz"
+        assert cfg_after.editorial.chairman_email == "admin@example.org"
+        assert load_secrets(p)["llm_api_key"] == "AQ.ADMINSUPERKEY1234"
+
+        # 3. Technické endpointy musí Redaktorovi vrátit 403, ale /adresy zůstává přístupné (varianta 10)
+        assert client.get("/doctor").status_code == 403
+        assert client.post("/doctor/test-llm", data={"csrf_token": csrf_ed}).status_code == 403
+        assert client.post("/doctor/test-mail", data={"csrf_token": csrf_ed}).status_code == 403
+        assert client.post("/api/llm/models", data={"csrf_token": csrf_ed, "provider": "gemini"}).status_code == 403
+        assert client.post("/nastaveni/zdroje", data={"csrf_token": csrf_ed, "sources_yaml": "sources: []"}).status_code == 403
+        assert client.get("/zaloha/stahnout").status_code == 403
+        assert client.get("/adresy").status_code == 200
+
+        # 4. PDF návod pro Redaktora skryje technické parametry AI/pošty, pro Správce je zobrazí
+        ed_pdf = client.get("/navod/pdf")
+        assert ed_pdf.status_code == 200
+        ed_txt = "\n".join(pg.extract_text() or "" for pg in PdfReader(io.BytesIO(ed_pdf.content)).pages)
+        assert "Ahoj sportovci!" in ed_txt
+        assert "gemini-4-hydrogen" not in ed_txt
+        assert "Měsíční limit AI" not in ed_txt
+        assert "AQ.ADMINSUPERKEY1234" not in ed_txt
+
+        # 5. Běžící úloha v DB se zobrazí trvale na Přehledu i v horní liště a zamkne duplicitní spuštění
+        with db_session(p.db_path) as conn:
+            jid = create_job(conn, "2026_12", "GENERATE", "Načteno 54 lokálních podkladů…")
+        dash = client.get("/")
+        assert dash.status_code == 200
+        assert jid in dash.text
+        assert "Probíhá generování návrhu (AI)…" in dash.text
+
+        pod_page = client.get("/podklady")
+        assert pod_page.status_code == 200
+        assert f"/?job_id={jid}" in pod_page.text
+
+        r_dup = client.post("/vydani/2026_12/vygenerovat", data={"csrf_token": csrf_ed}, follow_redirects=False)
+        assert r_dup.status_code == 303 and f"job_id={jid}" in r_dup.headers["location"]
+        with db_session(p.db_path) as conn:
+            cnt = conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
+            assert cnt == 1
+
+        # Přihlásit zpět jako Správce a ověřit plný přístup
+        client.post("/logout", data={"csrf_token": csrf_ed})
+        client.post("/login", data={"email": "admin@example.org", "password": "sokol-beh-hora-louka-42"})
+        assert client.get("/doctor").status_code == 200
+        adm_pdf = client.get("/navod/pdf")
+        adm_txt = "\n".join(pg.extract_text() or "" for pg in PdfReader(io.BytesIO(adm_pdf.content)).pages)
+        assert "gemini-4-hydrogen" in adm_txt
+        assert "Měsíční limit AI" in adm_txt

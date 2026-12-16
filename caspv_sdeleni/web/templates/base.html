@@ -22,7 +22,9 @@
       <a href="/vydani/{{ current_issue|default('2027_01') }}/rozesilka" class="{% if active_nav == 'rozesilka' %}active{% endif %}">Rozesílka</a>
       <a href="/adresy" class="{% if active_nav == 'adresy' %}active{% endif %}">Adresář</a>
       <a href="/nastaveni" class="{% if active_nav == 'nastaveni' %}active{% endif %}">Nastavení</a>
+      {% if user.role == 'admin' %}
       <a href="/doctor" class="{% if active_nav == 'doctor' %}active{% endif %}">Zdraví</a>
+      {% endif %}
       <form method="post" action="/logout" style="display:inline;">
         <input type="hidden" name="csrf_token" value="{{ user.csrf }}" />
         <button type="submit" class="btn btn-sm">Odhlásit ({{ user.email or user.username }})</button>
@@ -32,6 +34,14 @@
   </header>
 
   <main class="page-wrap">
+    {% if user and global_running_job and active_nav != 'dashboard' %}
+    <div class="ai-busy-banner" style="margin-bottom:14px;" role="status" aria-live="polite">
+      <span class="ai-spinner" aria-hidden="true"></span>
+      <span>Na pozadí právě běží generování vydání <code>{{ global_running_job.issue }}</code> ({{ global_running_job.progress_pct }} % – {{ global_running_job.message }})</span>
+      <span style="flex:1;"></span>
+      <a href="/?job_id={{ global_running_job.job_id }}" class="btn btn-sm btn-primary">Sledovat průběh na Přehledu &rarr;</a>
+    </div>
+    {% endif %}
     {% if flash_ok %}
     <div class="alert alert-ok">{{ flash_ok }}</div>
     {% endif %}
