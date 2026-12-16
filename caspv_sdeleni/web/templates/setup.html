@@ -61,7 +61,7 @@
       <div class="form-row">
         <label for="llm_api_key">API klíč (zašifruje se v secrets.enc)</label>
         <div style="display:flex;gap:6px;align-items:center;">
-          <input id="llm_api_key" type="password" name="llm_api_key" class="form-control" style="flex:1;" placeholder="Můžete nechat prázdné a doplnit později" />
+          <input id="llm_api_key" type="password" name="llm_api_key" class="form-control" style="flex:1;" autocomplete="new-password" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="Můžete nechat prázdné a doplnit později" />
           <button type="button" class="btn btn-sm" onclick="refreshLiveLlmModels(this)" title="Ověří a načte nejnovější modely přímo z API">Z API</button>
         </div>
       </div>
@@ -89,7 +89,7 @@
       </div>
       <div class="form-row">
         <label id="mail_password_label" for="mail_password">Heslo ke schránce</label>
-        <input id="mail_password" type="password" name="mail_password" class="form-control" placeholder="Můžete doplnit až v Nastavení" />
+        <input id="mail_password" type="password" name="mail_password" class="form-control" autocomplete="new-password" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="Můžete doplnit až v Nastavení" />
       </div>
     </div>
 

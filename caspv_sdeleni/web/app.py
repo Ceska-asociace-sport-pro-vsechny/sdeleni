@@ -337,6 +337,15 @@ def setup_page(request: Request, token: str = ""):
     return _no_leak_headers(resp)
 
 
+def _validate_api_key_format(raw: str) -> str | None:
+    clean = (raw or "").strip()
+    if not clean:
+        return None
+    if len(clean) < 12 or len(clean) > 256 or any(ch.isspace() for ch in clean) or not clean.isascii():
+        return "Zadaný API klíč obsahuje neplatné znaky, mezery nebo má chybnou délku – původní uložený klíč zůstal zachován."
+    return None
+
+
 @app.post("/api/llm/models")
 def api_llm_models(
     request: Request,
@@ -352,13 +361,26 @@ def api_llm_models(
     clean_prov = provider.strip().lower()
     if clean_prov not in LLM_PROVIDER_CATALOG:
         clean_prov = "gemini"
-    key = api_key.strip()
-    if not key:
-        try:
-            key = load_secrets(p).get("llm_api_key", "")
-        except Exception:
-            key = ""
-    return JSONResponse(fetch_live_provider_models(clean_prov, key))
+
+    provided = api_key.strip()
+    if provided and _validate_api_key_format(provided):
+        provided = ""
+
+    stored_key = ""
+    try:
+        cand = load_secrets(p).get("llm_api_key", "").strip()
+        if cand and _validate_api_key_format(cand) is None:
+            stored_key = cand
+    except Exception:
+        stored_key = ""
+
+    if provided:
+        res = fetch_live_provider_models(clean_prov, provided)
+        if not res.get("live") and stored_key and stored_key != provided:
+            res = fetch_live_provider_models(clean_prov, stored_key)
+        return JSONResponse(res)
+
+    return JSONResponse(fetch_live_provider_models(clean_prov, stored_key))
 
 
 @app.post("/setup")
@@ -1510,12 +1532,19 @@ def settings_save(
         _sync_phase1_recipient_csv(p, cfg.editorial.chairman_email, old_email=old_phase1)
 
     sec_updates: dict[str, str] = {}
-    if llm_api_key.strip():
-        sec_updates["llm_api_key"] = llm_api_key.strip()
     if smtp_password.strip():
         sec_updates["smtp_password"] = smtp_password.strip()
     if imap_password.strip():
         sec_updates["imap_password"] = imap_password.strip()
+
+    key_err = _validate_api_key_format(llm_api_key)
+    if key_err:
+        if sec_updates:
+            save_secrets(sec_updates, p)
+        return _redirect("/nastaveni", err=key_err)
+
+    if llm_api_key.strip():
+        sec_updates["llm_api_key"] = llm_api_key.strip()
     if sec_updates:
         save_secrets(sec_updates, p)
 

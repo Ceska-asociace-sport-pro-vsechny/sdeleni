@@ -44,6 +44,7 @@
         </label>
         <div style="display:flex;gap:8px;align-items:center;">
           <input id="llm_api_key" type="password" name="llm_api_key" class="form-control" style="flex:1;"
+            autocomplete="new-password" spellcheck="false" data-lpignore="true" data-1p-ignore="true"
             placeholder="{{ 'Klíč je bezpečně uložen – vyplňte jen pokud jej chcete změnit' if llm_key_configured else 'Vložte API klíč poskytovatele' }}" />
           <button type="button" class="btn btn-sm" onclick="refreshLiveLlmModels(this)">Načíst živé modely z API</button>
         </div>
@@ -69,7 +70,7 @@
             Heslo ke schránce (prázdné = beze změny)
             {% if smtp_password_configured %}<span class="badge badge-ok" style="margin-left:6px;">Uloženo</span>{% endif %}
           </label>
-          <input type="password" name="smtp_password" class="form-control" placeholder="{{ 'Heslo je uloženo – nechte prázdné' if smtp_password_configured else '' }}" />
+          <input type="password" name="smtp_password" class="form-control" autocomplete="new-password" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="{{ 'Heslo je uloženo – nechte prázdné' if smtp_password_configured else '' }}" />
         </div>
       </div>
       <div id="mail-custom-servers">
@@ -80,7 +81,7 @@
         <div class="grid-3">
           <div class="form-row"><label for="mail_imap_host">IMAP Host</label><input id="mail_imap_host" name="imap_host" class="form-control" value="{{ cfg.mail.imap_host }}" /></div>
           <div class="form-row"><label for="mail_imap_user">IMAP Uživatel (prázdné = stejný jako SMTP)</label><input id="mail_imap_user" name="imap_user" class="form-control" value="{{ cfg.mail.imap_user }}" /></div>
-          <div class="form-row"><label>IMAP Heslo (prázdné = stejné / beze změny)</label><input type="password" name="imap_password" class="form-control" /></div>
+          <div class="form-row"><label>IMAP Heslo (prázdné = stejné / beze změny)</label><input type="password" name="imap_password" class="form-control" autocomplete="new-password" spellcheck="false" data-lpignore="true" data-1p-ignore="true" /></div>
         </div>
       </div>
       <button type="submit" class="btn btn-primary">Uložit nastavení</button>

@@ -1,4 +1,4 @@
-# Sdělení ČASPV 2.7 – Přenositelné redakční studio
+# Sdělení ČASPV 2.8 – Přenositelné redakční studio
 
 Soběstačná, v jednom Docker kontejneru zabalená webová aplikace pro tvorbu, ověřování, sazbu a rozesílku měsíčního spolkového zpravodaje **Sdělení ČASPV**.
 
