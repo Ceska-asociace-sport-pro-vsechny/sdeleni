@@ -23,3 +23,12 @@ docker compose exec caspv-sdeleni pytest -v
 docker compose exec caspv-sdeleni caspv doctor --json
 ```
 Podrobný instalační postup krok za krokem najdeš v `INSTALL_FOR_AI.md`.
+
+## Verzování
+- Projekt používá jednotné číslování po desetinkách začínající od verze `2.1` (`2.1`, `2.2`, `2.3`, …).
+- Při každém vydání nové verze musí být číslo verze sjednoceno napříč:
+  1. `caspv_sdeleni/__init__.py` (`__version__` – jediný zdroj pravdy pro webové UI, `/healthz`, CLI a `caspv doctor`),
+  2. `pyproject.toml` (`version`),
+  3. `docker-compose.yml` (`image: caspv-sdeleni-studio:<verze>`),
+  4. dokumentací (`README.md`, `PRIRUCKA_REDAKTORA.md`, `INSTALL_FOR_AI.md`, `llms.txt`),
+  5. Git tagem `v<verze>` a GitHub Release `v<verze>`.

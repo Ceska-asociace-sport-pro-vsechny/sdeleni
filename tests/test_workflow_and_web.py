@@ -6,6 +6,7 @@ import re
 
 from fastapi.testclient import TestClient
 
+from caspv_sdeleni import __version__
 from caspv_sdeleni.auth import get_or_create_setup_token
 from caspv_sdeleni.db import (
     accept_or_reject_staging,
@@ -87,11 +88,13 @@ def test_web_studio_end_to_end(isolated_env):
     tok = get_or_create_setup_token(p)
     assert tok
 
+    assert __version__ == "2.1"
+
     with TestClient(app) as client:
         # 1. Unauthenticated /healthz
         hz = client.get("/healthz")
         assert hz.status_code == 200
-        assert hz.json() == {"status": "ok"}
+        assert hz.json() == {"status": "ok", "version": __version__}
 
         # 2. Přesměrování na /setup před inicializací
         r_root = client.get("/", follow_redirects=False)
@@ -122,7 +125,7 @@ def test_web_studio_end_to_end(isolated_env):
         # 4. Dashboard s přihlášenou cookie + extrakce CSRF
         dash = client.get("/")
         assert dash.status_code == 200
-        assert "Sdělení ČASPV 2.0" in dash.text
+        assert f"Sdělení ČASPV {__version__}" in dash.text
         csrf = _extract_csrf(dash.text)
 
         # 5. Založení vydání a nahrání podkladu

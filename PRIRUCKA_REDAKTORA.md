@@ -1,4 +1,4 @@
-# Příručka redaktora – Sdělení ČASPV 2.0
+# Příručka redaktora – Sdělení ČASPV 2.1
 
 Vítejte v webovém **Redakčním studiu Sdělení ČASPV**. Vše ovládáte jednoduše v internetovém prohlížeči bez znalosti programování nebo příkazové řádky.
 

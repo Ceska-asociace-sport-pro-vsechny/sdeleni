@@ -8,6 +8,7 @@ import shutil
 import subprocess
 from typing import Any
 
+from caspv_sdeleni import __version__
 from caspv_sdeleni.config import load_config, load_secrets, load_web_sources
 from caspv_sdeleni.db import check_global_unknown_delivery, open_db
 from caspv_sdeleni.paths import RuntimePaths, ensure_runtime_dirs, get_paths
@@ -139,4 +140,4 @@ def run_doctor(paths: RuntimePaths | None = None) -> dict[str, Any]:
         checks[k].get("ok", False)
         for k in ("python", "storage", "database", "weasyprint", "mrml", "fonts", "pyphen_cs", "assets", "sources")
     )
-    return {"overall_ok": hard_ok, "checks": checks}
+    return {"version": __version__, "overall_ok": hard_ok, "checks": checks}

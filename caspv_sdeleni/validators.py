@@ -8,6 +8,7 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
+from caspv_sdeleni import __version__
 from caspv_sdeleni.harvester import SafeRedirectHandler, validate_safe_http_url
 
 
@@ -110,7 +111,7 @@ def check_urls_live(urls: list[str], timeout: float = 6.0, max_workers: int = 8)
                 req = urllib.request.Request(
                     url,
                     method=method,
-                    headers={"User-Agent": "Mozilla/5.0 CASPV-LinkChecker/2.0"},
+                    headers={"User-Agent": f"Mozilla/5.0 CASPV-LinkChecker/{__version__}"},
                 )
                 try:
                     with opener.open(req, timeout=timeout) as resp:

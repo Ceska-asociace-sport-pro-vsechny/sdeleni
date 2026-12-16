@@ -19,6 +19,7 @@ from typing import Any, Protocol
 
 import httpx
 
+from caspv_sdeleni import __version__
 from caspv_sdeleni.config import AppConfig, load_config, load_secrets
 from caspv_sdeleni.harvester import extract_bytes_text, sanitize_external_text
 from caspv_sdeleni.paths import RuntimePaths, ensure_runtime_dirs, get_paths
@@ -366,7 +367,7 @@ class McpGatewayAdapter:
         if not self.argv:
             raise RuntimeError("Není nastaven příkaz MCP brány (CASPV_GATEWAY_CMD).")
         reqs = [
-            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "caspv-studio", "version": "2.0.0"}}},
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "caspv-studio", "version": __version__}}},
             {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}},
             {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": tool_name, "arguments": arguments}},
         ]

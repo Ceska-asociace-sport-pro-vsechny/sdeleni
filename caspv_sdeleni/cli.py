@@ -7,12 +7,14 @@ import json
 import sys
 from pathlib import Path
 
+from caspv_sdeleni import __version__
 from caspv_sdeleni.backup import create_backup, restore_backup
 from caspv_sdeleni.doctor import run_doctor
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="caspv", description="Sdělení ČASPV 2.0 – Redakční studio")
+    parser = argparse.ArgumentParser(prog="caspv", description=f"Sdělení ČASPV {__version__} – Redakční studio")
+    parser.add_argument("--version", action="version", version=f"caspv-sdeleni {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_serve = sub.add_parser("serve", help="Spustí webové redakční studio a plánovač")

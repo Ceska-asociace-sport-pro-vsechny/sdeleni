@@ -1,4 +1,4 @@
-"""FastAPI webová aplikace Sdělení ČASPV 2.0 (Redakční studio + APScheduler 3.x)."""
+"""FastAPI webová aplikace Sdělení ČASPV – Redakční studio + APScheduler 3.x."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 import yaml
 
+from caspv_sdeleni import __version__
 from caspv_sdeleni.auth import (
     SESSION_COOKIE_NAME,
     activate_invited_user,
@@ -154,7 +155,7 @@ async def lifespan(_: FastAPI):
             _SCHEDULER.shutdown(wait=False)
 
 
-app = FastAPI(title="Sdělení ČASPV 2.0 – Redakční studio", lifespan=lifespan)
+app = FastAPI(title=f"Sdělení ČASPV {__version__} – Redakční studio", version=__version__, lifespan=lifespan)
 _PATHS = ensure_runtime_dirs(get_paths())
 app.mount("/static", StaticFiles(directory=str(_PATHS.static_dir)), name="static")
 templates = Jinja2Templates(directory=str(_PATHS.templates_dir))
@@ -163,6 +164,7 @@ templates = Jinja2Templates(directory=str(_PATHS.templates_dir))
 def _render(request: Request, name: str, ctx: dict[str, Any], status_code: int = 200) -> HTMLResponse:
     base_ctx = {
         "request": request,
+        "app_version": __version__,
         "flash_ok": request.query_params.get("ok"),
         "flash_err": request.query_params.get("err"),
         "current_issue": ctx.get("issue") or _current_issue_code(),
@@ -207,7 +209,7 @@ def _no_leak_headers(resp: HTMLResponse) -> HTMLResponse:
 @app.get("/healthz")
 def healthz() -> JSONResponse:
     """Minimální neautentizovaný Docker HEALTHCHECK."""
-    return JSONResponse({"status": "ok"})
+    return JSONResponse({"status": "ok", "version": __version__})
 
 
 @app.get("/setup", response_class=HTMLResponse)
