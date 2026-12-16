@@ -349,7 +349,7 @@ def login_magic_request(request: Request, email: str = Form(...)):
             f"Pokud jste o přihlášení nežádal(a), tento e-mail jednoduše smažte.\n"
         )
         try:
-            build_mail_adapter(p).send_email(
+            build_mail_adapter(cfg, paths=p).send_email(
                 OutboundEmail(
                     from_address=cfg.editorial.from_address,
                     to_address=user_row["email"],
@@ -995,7 +995,7 @@ def settings_invite_user(
     if cfg.mail.backend == "local_only":
         mail_note = "zkušební režim na disk – nic se neposlalo přes internet"
     try:
-        build_mail_adapter(p).send_email(
+        build_mail_adapter(cfg, paths=p).send_email(
             OutboundEmail(
                 from_address=cfg.editorial.from_address,
                 to_address=clean_email,

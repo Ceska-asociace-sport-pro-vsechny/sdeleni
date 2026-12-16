@@ -302,7 +302,7 @@ def test_nist_onboarding_email_login_invites_and_magic_link(isolated_env):
 
         outbox_files = sorted((p.vydani_dir / "system" / "outbox").glob("*.json"))
         magic_mail = outbox_files[-1].read_text(encoding="utf-8")
-        m_mag = re.search(r"(/prihlaseni-odkazem\?token=[^\"\\s]+)", magic_mail)
+        m_mag = re.search(r"(/prihlaseni-odkazem\?token=[A-Za-z0-9_~.%-]+)", magic_mail)
         assert m_mag, f"Magic link v e-mailu nenalezen: {magic_mail}"
         magic_path = m_mag.group(1)
         magic_tok = magic_path.split("token=", 1)[1]
